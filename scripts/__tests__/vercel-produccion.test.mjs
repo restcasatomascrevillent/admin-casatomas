@@ -94,19 +94,13 @@ describe("la demo tampoco se construye si solo cambia Supabase que el panel no l
 describe("la demo (staging) solo se construye si el commit lleva [deploy]", () => {
   const DEMO = { VERCEL_ENV: "preview", VERCEL_GIT_COMMIT_REF: "staging" };
   it("sin [deploy] no se construye", () => {
-    expect(demoSinDeploy(DEMO, "Merge pull request #1 from org/fix/x
-
-fix: algo")).toBe(true);
+    expect(demoSinDeploy(DEMO, "Merge pull request #1 from org/fix/x\n\nfix: algo")).toBe(true);
     expect(demoSinDeploy(DEMO, "")).toBe(true);
   });
   it("con [deploy] en título o cuerpo se construye", () => {
     expect(demoSinDeploy(DEMO, "fix: algo [deploy]")).toBe(false);
-    expect(demoSinDeploy(DEMO, "Merge pull request #1 from org/fix/x
-
-fix: algo [deploy]")).toBe(false);
-    expect(demoSinDeploy(DEMO, "feat: x
-
-ver en demo [DEPLOY]")).toBe(false);
+    expect(demoSinDeploy(DEMO, "Merge pull request #1 from org/fix/x\n\nfix: algo [deploy]")).toBe(false);
+    expect(demoSinDeploy(DEMO, "feat: x\n\nver en demo [DEPLOY]")).toBe(false);
   });
   it("no afecta a release/* ni a main", () => {
     expect(demoSinDeploy({ VERCEL_ENV: "preview", VERCEL_GIT_COMMIT_REF: "release/1.2.0" }, "x")).toBe(false);
