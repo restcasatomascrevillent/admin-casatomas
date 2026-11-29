@@ -28,8 +28,7 @@ describe("avisos-telegram · un aviso por paso de la reserva", () => {
     expect(lineaPasoReserva({ ultimo: paso("nueva"), nueva: true }, reserva({ estado: "confirmada" }), AHORA, PANEL)).toContain("ya confirmada");
   });
   it("la reserva nueva dice si es de menú o de carta; si no indica nada, sale como antes", () => {
-    const nueva = (r: ReservaInfo) => lineaPasoReserva({ ultimo: paso("nueva"), nueva: true }, r, AHORA, PANEL).split("
-")[1];
+    const nueva = (r: ReservaInfo) => lineaPasoReserva({ ultimo: paso("nueva"), nueva: true }, r, AHORA, PANEL).split("\n")[1];
     // 24/11/2026 es martes: comida → menú del día o carta
     expect(nueva(reserva({ menu_del_dia: true, menu_cerrado: false }))).toContain("4 pax · menú del día · web");
     expect(nueva(reserva({ menu_del_dia: false, menu_cerrado: false }))).toContain("4 pax · carta · web");
