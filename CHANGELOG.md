@@ -2,6 +2,17 @@
 
 Publicaciones en producción de admin-casatomas. Cada entrada la escribe `scripts/release.mjs` al preparar la release y recoge solo los cambios incluidos en ella. La numeración 1.x empieza en 1.0.0; las versiones 0.N anteriores están en las Releases de GitHub.
 
+## [1.55.0] - 2026-11-29
+
+Objetivo: Precio de compra con IVA en vinos, ficha de informes-mensuales en logs, gráfica de precios y aviso de Telegram sin carga histórica
+
+### Añadido
+- Carta: precio de compra con IVA en las tarjetas de vino ([#367](https://github.com/restcasatomascrevillent/admin-casatomas/pull/367))
+
+### Cambiado
+- Facturas: gráfica de precio con el último precio y aviso de documentos sin la carga histórica ([#361](https://github.com/restcasatomascrevillent/admin-casatomas/pull/361))
+- Logs-web: ficha de informes-mensuales en el catálogo de funciones ([#369](https://github.com/restcasatomascrevillent/admin-casatomas/pull/369))
+
 ## [1.54.0] - 2026-11-29
 
 Objetivo: Informes del último jueves, Telegram por factura y cierre del día, «Persona» y «Ración» en el desplegable, aviso de reserva menú/carta
