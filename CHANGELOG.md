@@ -2,6 +2,17 @@
 
 Publicaciones en producción de admin-casatomas. Cada entrada la escribe `scripts/release.mjs` al preparar la release y recoge solo los cambios incluidos en ella. La numeración 1.x empieza en 1.0.0; las versiones 0.N anteriores están en las Releases de GitHub.
 
+## [1.54.0] - 2026-11-29
+
+Objetivo: Informes del último jueves, Telegram por factura y cierre del día, «Persona» y «Ración» en el desplegable, aviso de reserva menú/carta
+
+### Añadido
+- Carta: opción «Ración» en la unidad del precio de los platos ([#362](https://github.com/restcasatomascrevillent/admin-casatomas/pull/362))
+- Informes: tarea programada del último jueves con los informes en PDF y el recibo mensual ([#364](https://github.com/restcasatomascrevillent/admin-casatomas/pull/364))
+- Telegram: un mensaje por factura con Drive, precio con el mismo margen y cierre del día ([#366](https://github.com/restcasatomascrevillent/admin-casatomas/pull/366))
+- Carta: unidad «Persona» siempre en el desplegable de los platos ([#370](https://github.com/restcasatomascrevillent/admin-casatomas/pull/370))
+- Avisos: la reserva nueva dice si es de menú o de carta ([#375](https://github.com/restcasatomascrevillent/admin-casatomas/pull/375))
+
 ## [1.53.6] - 2026-11-24
 
 Objetivo: Revisión diaria de Linear 24/11: CAS-33 y CAS-34
