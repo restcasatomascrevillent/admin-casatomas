@@ -116,6 +116,11 @@ export function carpetasFuncionesDeLaApp(raiz = process.cwd()) {
   }
 }
 
+/** true si es la demo (staging) y el commit NO pide construir con [deploy] (en título o cuerpo). */
+export function demoSinDeploy(env, mensaje) {
+  return env.VERCEL_ENV !== "production" && env.VERCEL_GIT_COMMIT_REF === "staging" && !/\[deploy\]/i.test(mensaje ?? "");
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   let mensaje = process.env.VERCEL_GIT_COMMIT_MESSAGE ?? "";
   if (!mensaje) {
@@ -123,6 +128,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   }
   let versionFichero = null;
   try { versionFichero = JSON.parse(readFileSync("versionado.json", "utf8")).version ?? null; } catch { /* sin fichero: no se publica */ }
+  if (demoSinDeploy(process.env, mensaje)) {
+    console.log("Demo NO se construye: el commit no lleva [deploy] en el mensaje. Ver docs/PROCESO-DE-CAMBIOS.md.");
+    process.exit(0);
+  }
   const anterior = process.env.VERCEL_GIT_PREVIOUS_SHA;
   if (process.env.VERCEL_ENV !== "production" && process.env.VERCEL_GIT_COMMIT_REF === "staging" && anterior) {
     let ficheros = null;

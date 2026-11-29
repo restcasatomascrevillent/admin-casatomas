@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { carpetasFuncionesDeLaApp, debeConstruir, saltarDemo, soloDocsOTests, versionAceptada } from "../vercel-produccion.mjs";
+import { carpetasFuncionesDeLaApp, debeConstruir, demoSinDeploy, saltarDemo, soloDocsOTests, versionAceptada } from "../vercel-produccion.mjs";
 
 const PROD = { VERCEL_ENV: "production" };
 
@@ -88,5 +88,29 @@ describe("la demo tampoco se construye si solo cambia Supabase que el panel no l
     expect(carpetas.has("servicios-uso")).toBe(false);
     // Una carpeta que no existe o no se puede leer: null (y entonces se construye siempre).
     expect(carpetasFuncionesDeLaApp("/no/existe")).toBeNull();
+  });
+});
+
+describe("la demo (staging) solo se construye si el commit lleva [deploy]", () => {
+  const DEMO = { VERCEL_ENV: "preview", VERCEL_GIT_COMMIT_REF: "staging" };
+  it("sin [deploy] no se construye", () => {
+    expect(demoSinDeploy(DEMO, "Merge pull request #1 from org/fix/x
+
+fix: algo")).toBe(true);
+    expect(demoSinDeploy(DEMO, "")).toBe(true);
+  });
+  it("con [deploy] en título o cuerpo se construye", () => {
+    expect(demoSinDeploy(DEMO, "fix: algo [deploy]")).toBe(false);
+    expect(demoSinDeploy(DEMO, "Merge pull request #1 from org/fix/x
+
+fix: algo [deploy]")).toBe(false);
+    expect(demoSinDeploy(DEMO, "feat: x
+
+ver en demo [DEPLOY]")).toBe(false);
+  });
+  it("no afecta a release/* ni a main", () => {
+    expect(demoSinDeploy({ VERCEL_ENV: "preview", VERCEL_GIT_COMMIT_REF: "release/1.2.0" }, "x")).toBe(false);
+    expect(demoSinDeploy({ VERCEL_ENV: "production", VERCEL_GIT_COMMIT_REF: "main" }, "x")).toBe(false);
+    expect(demoSinDeploy({ VERCEL_ENV: "preview", VERCEL_GIT_COMMIT_REF: "fix/x" }, "x")).toBe(false);
   });
 });
