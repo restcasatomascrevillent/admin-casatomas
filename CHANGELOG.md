@@ -2,6 +2,13 @@
 
 Publicaciones en producción de admin-casatomas. Cada entrada la escribe `scripts/release.mjs` al preparar la release y recoge solo los cambios incluidos en ella. La numeración 1.x empieza en 1.0.0; las versiones 0.N anteriores están en las Releases de GitHub.
 
+## [1.55.0] - 2026-11-29
+
+Objetivo: Precio de compra con IVA en las tarjetas de vino
+
+### Añadido
+- Carta: precio de compra con IVA en las tarjetas de vino ([#367](https://github.com/restcasatomascrevillent/admin-casatomas/pull/367))
+
 ## [1.54.0] - 2026-11-29
 
 Objetivo: Informes del último jueves, Telegram por factura y cierre del día, «Persona» y «Ración» en el desplegable, aviso de reserva menú/carta
