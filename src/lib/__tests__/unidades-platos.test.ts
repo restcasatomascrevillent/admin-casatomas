@@ -26,7 +26,22 @@ describe("unidades canónicas de platos", () => {
         "ración",
         "RACIONES",
       ]),
-    ).toEqual(["Unidad", "kg", "gramos", "Ración"]);
+    ).toEqual(["Unidad", "Ración", "Persona", "kg", "gramos"]);
+  });
+  it("ofrece «Ración» y «Persona» aunque ningún plato las use todavía", () => {
+    expect(opcionesUnidadPlato()).toEqual(["Unidad", "Ración", "Persona", "kg", "gramos"]);
+    expect(opcionesUnidadPlato(["Unidad", "kg"])).toContain("Persona");
+  });
+  it.each(["Persona", "persona", "por persona", "Por Persona", "personas", "x persona", "/persona", "pax", "p/p", "pp"])(
+    "guarda %s como «Persona»",
+    (valor) => {
+      expect(guardarUnidadPlato(valor)).toBe("Persona");
+    },
+  );
+  it("guarda la ración con su forma canónica", () => {
+    expect(guardarUnidadPlato("Ración")).toBe("Ración");
+    expect(normalizarUnidadPlato("racion")).toBe("Ración");
+    expect(descomponerUnidad("Ración")).toEqual({ unidad: "Ración", gramos: 100 });
   });
   it("conserva el peso y transforma las formas históricas", () => {
     expect(normalizarUnidadPlato("150gramos")).toBe("150 g");
