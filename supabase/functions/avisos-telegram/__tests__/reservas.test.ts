@@ -27,6 +27,19 @@ describe("avisos-telegram · un aviso por paso de la reserva", () => {
       .toBe("🆕 <b>Reserva nueva</b> · ya aceptada\nmañana 14:00 · 4 pax · teléfono");
     expect(lineaPasoReserva({ ultimo: paso("nueva"), nueva: true }, reserva({ estado: "confirmada" }), AHORA, PANEL)).toContain("ya confirmada");
   });
+  it("la reserva nueva dice si es de menú o de carta; si no indica nada, sale como antes", () => {
+    const nueva = (r: ReservaInfo) => lineaPasoReserva({ ultimo: paso("nueva"), nueva: true }, r, AHORA, PANEL).split("
+")[1];
+    // 24/11/2026 es martes: comida → menú del día o carta
+    expect(nueva(reserva({ menu_del_dia: true, menu_cerrado: false }))).toContain("4 pax · menú del día · web");
+    expect(nueva(reserva({ menu_del_dia: false, menu_cerrado: false }))).toContain("4 pax · carta · web");
+    expect(nueva(reserva({ menu_del_dia: false, menu_cerrado: true, fecha: "2026-11-28" }))).toContain("4 pax · menú cerrado · web");
+    expect(nueva(reserva({ menu_del_dia: false, menu_cerrado: false, fecha: "2026-11-28" }))).toContain("4 pax · web");
+    expect(nueva(reserva({ menu_del_dia: false, menu_cerrado: false, hora: "21:00:00" }))).toContain("4 pax · web");
+    expect(nueva(reserva())).toContain("4 pax · web"); // sin el dato
+    // las cancelaciones no lo llevan
+    expect(linea("cancelada", reserva({ menu_del_dia: true }), { quien: "cliente", estado: "cancelada" })).not.toContain("menú");
+  });
   it("aceptada: dice si falta que confirme el cliente", () => {
     expect(linea("aceptada", reserva({ estado: "verificada", fecha: "2026-11-27", hora: "15:30:00", numero_comensales: 6 }), { quien: "restaurante" }))
       .toBe("✅ <b>Aceptada</b> · falta que confirme el cliente\nvie 27/11 15:30 · 6 pax · web");

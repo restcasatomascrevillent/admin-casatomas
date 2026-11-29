@@ -138,6 +138,9 @@ export interface ReservaInfo {
   canal: string | null;
   estado: string;
   cancelada_por?: string | null;
+  /** Menú del día / menú cerrado de la reserva. Sin ellos (undefined) no se dice menú ni carta. */
+  menu_del_dia?: boolean | null;
+  menu_cerrado?: boolean | null;
 }
 
 /** Datos de fuera de los avisos que hacen falta para decidir y escribir. */
@@ -686,11 +689,28 @@ export function agruparPasos(pasos: PasoReserva[]): { reserva_id: string; ultimo
   }));
 }
 
-/** «mar 24/11 14:00 · 4 pax · web» (sin nombre ni teléfono del cliente). */
-export function detalleReserva(r: ReservaInfo, ahora: Date): string {
+/**
+ * «menú cerrado», «menú del día» o «carta» (mismo criterio que la campana, 20261225100000); null si la reserva no lo
+ * dice. «carta» solo martes a jueves en la comida (antes de las 17:00), donde el alta obliga a elegir.
+ */
+export function servicioReserva(r: ReservaInfo): string | null {
+  if (r.menu_cerrado) return "menú cerrado";
+  if (r.menu_del_dia) return "menú del día";
+  if (r.menu_del_dia === undefined || r.menu_del_dia === null) return null;
+  const dia = /^(\d{4})-(\d{2})-(\d{2})/.exec(r.fecha);
+  const hora = /^(\d{1,2}):(\d{2})/.exec(r.hora ?? "");
+  if (!dia || !hora) return null;
+  const semana = new Date(Date.UTC(Number(dia[1]), Number(dia[2]) - 1, Number(dia[3]), 12)).getUTCDay(); // 2 = martes … 4 = jueves
+  return semana >= 2 && semana <= 4 && Number(hora[1]) < 17 ? "carta" : null;
+}
+
+/** «mar 24/11 14:00 · 4 pax · web» (sin nombre ni teléfono del cliente); con `conServicio`, «… · 4 pax · carta · web». */
+export function detalleReserva(r: ReservaInfo, ahora: Date, conServicio = false): string {
   const hora = (r.hora ?? "").slice(0, 5);
-  return [`${cuandoReserva(r.fecha, ahora)}${hora ? ` ${hora}` : ""}`, `${r.numero_comensales ?? "?"} pax`, CANALES_RESERVA[r.canal ?? ""]]
-    .filter(Boolean).join(" · ");
+  return [
+    `${cuandoReserva(r.fecha, ahora)}${hora ? ` ${hora}` : ""}`, `${r.numero_comensales ?? "?"} pax`,
+    ...(conServicio ? [servicioReserva(r)] : []), CANALES_RESERVA[r.canal ?? ""],
+  ].filter(Boolean).join(" · ");
 }
 
 /**
@@ -731,7 +751,7 @@ export function lineaPasoReserva(
   if (g.nueva && g.ultimo.evento !== "nueva") nota = ["reserva nueva", nota].filter(Boolean).join(", ");
   const url = aceptar ? enlacePanel(panelUrl, RUTA_ACEPTAR) : null;
   const primera = `${emoji} <b>${esc(titulo)}</b>${nota ? ` · ${esc(nota)}` : ""}`;
-  const segunda = [r ? esc(detalleReserva(r, ahora)) : "reserva borrada", ...(url ? [enlaceHtml(url, "Aceptar")] : [])].join(" · ");
+  const segunda = [r ? esc(detalleReserva(r, ahora, g.nueva)) : "reserva borrada", ...(url ? [enlaceHtml(url, "Aceptar")] : [])].join(" · ");
   return `${primera}\n${segunda}`;
 }
 

@@ -123,7 +123,7 @@ type Cliente = any;
 async function cargarReservas(sb: Cliente, ids: string[]): Promise<Map<string, ReservaInfo> | null> {
   const mapa = new Map<string, ReservaInfo>();
   if (ids.length === 0) return mapa;
-  const { data, error } = await sb.from("reservas").select("id, fecha, hora, numero_comensales, canal, estado, cancelada_por").in("id", ids);
+  const { data, error } = await sb.from("reservas").select("id, fecha, hora, numero_comensales, canal, estado, cancelada_por, menu_del_dia, menu_cerrado").in("id", ids);
   if (error) {
     console.warn("[avisos-telegram] reservas:", error.message);
     return null;
