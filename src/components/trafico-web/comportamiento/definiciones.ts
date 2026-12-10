@@ -113,3 +113,17 @@ export function etapasEmbudo(e: { entrada: number; consulta: number; inicio: num
     totalPct: i === 0 ? null : tasa(valor, e.entrada),
   }));
 }
+
+/** Apartados de Comportamiento en Tráfico web (10/12/2026, sin scroll): uno cada vez, cada uno cabe en la pantalla. */
+export type ApartadoComportamiento = "resumen" | "embudos" | "paginas" | "interes" | "clics" | "origen" | "uso" | "errores";
+
+export const APARTADOS_COMPORTAMIENTO: { valor: ApartadoComportamiento; etiqueta: string }[] = [
+  { valor: "resumen", etiqueta: "Resumen" },
+  { valor: "embudos", etiqueta: "Embudos" },
+  { valor: "paginas", etiqueta: "Páginas" },
+  { valor: "interes", etiqueta: "Interés" },
+  { valor: "clics", etiqueta: "Clics" },
+  { valor: "origen", etiqueta: "Origen" },
+  { valor: "uso", etiqueta: "Horarios y uso" },
+  { valor: "errores", etiqueta: "Errores" },
+];
