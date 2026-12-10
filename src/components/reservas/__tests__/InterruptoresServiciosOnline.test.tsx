@@ -14,6 +14,12 @@ vi.mock("@/hooks/useServiciosBloqueados", () => ({
     guardando: false,
   }),
 }));
+const mutate = vi.fn();
+let cierres: Array<{ fecha: string; turno: string; origen: string }> = [];
+vi.mock("@/hooks/useCierresReserva", () => ({
+  useCierresReserva: () => ({ data: { cierres, esquemaPendiente: false } }),
+  useCambiarCierre: () => ({ mutate, isPending: false }),
+}));
 vi.mock("@/hooks/useUserRole", () => ({ useCanAccessSection: () => ({ canAccess: puedeEditar }) }));
 
 const pintar = () =>
@@ -26,7 +32,9 @@ const pintar = () =>
 describe("Cerrar comida / Cerrar cena", () => {
   beforeEach(() => {
     cambiar.mockClear();
+    mutate.mockClear();
     bloqueados = [];
+    cierres = [];
     puedeEditar = true;
   });
 
@@ -40,7 +48,23 @@ describe("Cerrar comida / Cerrar cena", () => {
     expect(cambiar).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: /Cerrar cena/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Sí, cerrar cena" }));
-    expect(cambiar).toHaveBeenCalledWith("cena", true);
+    expect(mutate).toHaveBeenCalledWith({ fecha: "2026-11-10", turnos: ["cena"], cerrar: true }, expect.anything());
+    expect(cambiar).not.toHaveBeenCalled();
+  });
+
+  it("cerrada en el Calendario (10/12/2026): sale «Cena cerrada» y un toque la abre en el Calendario", () => {
+    cierres = [{ fecha: "2026-11-10", turno: "cena", origen: "manual" }];
+    pintar();
+    expect(screen.getByRole("button", { name: /Cerrar comida/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Cena cerrada/ }));
+    expect(mutate).toHaveBeenCalledWith({ fecha: "2026-11-10", turnos: ["cena"], cerrar: false }, expect.anything());
+    expect(cambiar).not.toHaveBeenCalled();
+  });
+
+  it("un cierre de otro día no cuenta", () => {
+    cierres = [{ fecha: "2026-11-11", turno: "cena", origen: "manual" }];
+    pintar();
+    expect(screen.getByRole("button", { name: /Cerrar cena/ })).toBeInTheDocument();
   });
 
   it("compacta (móvil): los dos botones en una sola fila y sin ayuda (i)", () => {
@@ -61,6 +85,7 @@ describe("Cerrar comida / Cerrar cena", () => {
     pintar();
     fireEvent.click(screen.getByRole("button", { name: /Comida cerrada/ }));
     expect(cambiar).toHaveBeenCalledWith("comida", false);
+    expect(mutate).not.toHaveBeenCalled();
   });
 
   it("sin permiso de editar los botones están deshabilitados", () => {
