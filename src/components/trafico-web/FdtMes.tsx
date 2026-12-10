@@ -40,12 +40,15 @@ export function FdtMes({ filas, proyectoSeleccionado }: FdtMesProps) {
           </Badge>
         </div>
         <CardDescription className="text-xs">
-          Visitas × peso por visita de cada página. En el plan Pro de Vercel no hay un cupo de GB: los datos servidos se pagan
-          por uso y van dentro del «Uso del periodo de facturación» de{" "}
-          <Link to="/super-admin/servicios" className="touch-hit font-medium text-primary underline-offset-2 hover:underline">
-            Servicios › Vercel
-          </Link>
-          . La cifra real solo la da Vercel:{" "}
+          {/* En el móvil solo el enlace al uso real (sin scroll, 10/12/2026). */}
+          <span className="hidden sm:inline">
+            Visitas × peso por visita de cada página. En el plan Pro de Vercel no hay un cupo de GB: los datos servidos se
+            pagan por uso y van dentro del «Uso del periodo de facturación» de{" "}
+            <Link to="/super-admin/servicios" className="touch-hit font-medium text-primary underline-offset-2 hover:underline">
+              Servicios › Vercel
+            </Link>
+            . La cifra real solo la da Vercel:{" "}
+          </span>
           <a
             href={URL_USO_VERCEL}
             target="_blank"

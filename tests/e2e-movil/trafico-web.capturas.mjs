@@ -6,8 +6,9 @@
 //   npx vite preview --port 4173 --strictPort --host 127.0.0.1 &
 //   node tests/e2e-movil/trafico-web.capturas.mjs [carpeta-de-capturas]
 //
-// Saca escritorio (1440×900 y 1280×711) y móvil (390×844): la vista tal cual y la página entera (sin el recorte de la
-// región con scroll). No entra en `npm test`.
+// Recorre cada pestaña (y cada apartado de Comportamiento) en escritorio (1440×900, 1280×711), tablet (1024×768,
+// 1280×800) y móvil (390×844), saca una captura de cada una y avisa de cualquier scroll, de página o de un bloque
+// (regla del dueño, 10/12/2026: «NO quiero scroll ni vertical ni lateral en Tráfico web»). No entra en `npm test`.
 import { chromium } from "playwright";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
@@ -156,36 +157,66 @@ const rpc = {
 const VISTAS = [
   { nombre: "escritorio-1440", viewport: { width: 1440, height: 900 }, dpr: 2 },
   { nombre: "escritorio-1280", viewport: { width: 1280, height: 711 }, dpr: 2 },
+  { nombre: "tablet-1024", viewport: { width: 1024, height: 768 }, dpr: 2, movil: true },
+  { nombre: "tablet-1280", viewport: { width: 1280, height: 800 }, dpr: 2, movil: true },
   { nombre: "movil-390", viewport: { width: 390, height: 844 }, dpr: 3, movil: true },
 ];
+// Pestañas de la página y apartados de Comportamiento (10/12/2026, «sin scroll ni vertical ni lateral»).
+const PESTANAS = ["Visitas", "Anomalías", "Transferencia", "Páginas", "Desglose", "Comportamiento"];
+const APARTADOS = ["Resumen", "Embudos", "Páginas", "Interés", "Clics", "Origen", "Horarios y uso", "Errores", "Resumen con IA"];
+
+// Scroll de página (vertical u horizontal) y de cualquier elemento de la página que desborde (región, tablas…).
+const medirDesbordes = (page) =>
+  page.evaluate(() => {
+    const d = document.documentElement;
+    const fuera = [];
+    if (d.scrollHeight > d.clientHeight + 1) fuera.push(`página vertical ${d.scrollHeight}/${d.clientHeight}`);
+    if (d.scrollWidth > d.clientWidth + 1) fuera.push(`página horizontal ${d.scrollWidth}/${d.clientWidth}`);
+    for (const el of document.querySelectorAll("main *")) {
+      const cs = getComputedStyle(el);
+      const v = /(auto|scroll)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 1;
+      const h = /(auto|scroll)/.test(cs.overflowX) && el.scrollWidth > el.clientWidth + 1;
+      if (el.getAttribute("role") === "tablist") continue; // la fila de pestañas se desliza sin barra en el móvil
+      if (v || h) fuera.push(`${v ? "vertical" : "horizontal"} en ${el.tagName.toLowerCase()}.${String(el.className).split(" ").slice(0, 3).join(".")}`);
+    }
+    return fuera;
+  });
 
 await mkdir(SALIDA, { recursive: true });
 const navegador = await chromium.launch({ args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+let problemas = 0;
 for (const v of VISTAS) {
-    const context = await navegador.newContext({ viewport: v.viewport, deviceScaleFactor: v.dpr, isMobile: !!v.movil, hasTouch: !!v.movil, locale: "es-ES", timezoneId: "Europe/Madrid" });
-    const { sinMock } = await instalarSupabaseFalso(context, { urlSupabase: URL_SUPABASE, tablas: datos(), rpc, funciones: funcionesSinteticas });
-    const page = await context.newPage();
-    await page.goto(`${BASE}/super-admin/trafico-web`);
-    await page.getByTestId("grafico-visitas").waitFor({ timeout: 20_000 });
-    await page.getByTestId("comportamiento-web").waitFor({ timeout: 20_000 }).catch(() => {});
-    await page.waitForTimeout(800);
-    const base = path.join(SALIDA, v.nombre);
-    await page.screenshot({ path: `${base}-vista.png` });
-    const [ancho, visible] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
-    if (ancho > visible) console.log(`${v.nombre}: la página se desborda en horizontal (${ancho} px de ${visible})`);
-    // Página entera: se quita el alto fijo de la página y el scroll propio de la región para ver todo de una vez.
-    await page.evaluate(() => {
-      const kpis = document.querySelector("[data-testid='grafico-visitas']");
-      const region = kpis?.closest(".overflow-y-auto");
-      const raiz = region?.parentElement;
-      if (region) Object.assign(region.style, { overflow: "visible", flex: "none" });
-      if (raiz) raiz.style.height = "auto";
-      for (let n = raiz?.parentElement; n && n !== document.body; n = n.parentElement) Object.assign(n.style, { height: "auto", maxHeight: "none", overflowY: "visible" });
-    });
-    await page.waitForTimeout(400);
-    await page.screenshot({ path: `${base}-entera.png`, fullPage: true });
-    if (sinMock.size) console.log(`${v.nombre}: sin mock →`, [...sinMock].join(", "));
-    await context.close();
+  const context = await navegador.newContext({ viewport: v.viewport, deviceScaleFactor: v.dpr, isMobile: !!v.movil, hasTouch: !!v.movil, locale: "es-ES", timezoneId: "Europe/Madrid" });
+  const { sinMock } = await instalarSupabaseFalso(context, { urlSupabase: URL_SUPABASE, tablas: datos(), rpc, funciones: funcionesSinteticas });
+  const page = await context.newPage();
+  await page.goto(`${BASE}/super-admin/trafico-web`);
+  await page.getByTestId("grafico-visitas").waitFor({ timeout: 20_000 });
+  const pasos = [
+    ...PESTANAS.filter((p) => p !== "Comportamiento").map((p) => ({ pestana: p })),
+    ...APARTADOS.map((a) => ({ pestana: "Comportamiento", apartado: a })),
+  ];
+  for (const { pestana, apartado } of pasos) {
+    // Por debajo de 640 px las pestañas y los apartados son desplegables.
+    const estrecho = v.viewport.width < 640;
+    const elegir = async (combo, opcion, tab) => {
+      if (estrecho) {
+        await page.getByRole("combobox", { name: combo }).click();
+        await page.getByRole("option", { name: new RegExp(`^${opcion}( \\(\\d+\\))?$`) }).click();
+      } else await tab().click();
+    };
+    await elegir("Qué ver", pestana, () => page.getByRole("tab", { name: new RegExp(`^${pestana}`) }));
+    if (apartado) await elegir("Apartado del comportamiento", apartado, () => page.getByTestId("chips-subnivel").getByRole("tab", { name: apartado, exact: true }));
+    await page.waitForTimeout(600);
+    const nombre = `${v.nombre}-${pestana}${apartado ? `-${apartado}` : ""}`.toLowerCase().normalize("NFD").replace(/[^\w-]+/g, "-");
+    await page.screenshot({ path: path.join(SALIDA, `${nombre}.png`) });
+    const fuera = await medirDesbordes(page);
+    if (fuera.length) {
+      problemas++;
+      console.log(`${nombre}: ${fuera.join(" · ")}`);
+    }
+  }
+  if (sinMock.size) console.log(`${v.nombre}: sin mock →`, [...sinMock].join(", "));
+  await context.close();
 }
 await navegador.close();
-console.log(`Capturas en ${SALIDA}`);
+console.log(`Capturas en ${SALIDA} · ${problemas} vistas con scroll`);
