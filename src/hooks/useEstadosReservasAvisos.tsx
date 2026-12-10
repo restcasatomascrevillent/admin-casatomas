@@ -21,9 +21,12 @@ type AvisoConReserva = { referencia_tipo?: string | null; referencia_id?: string
  * Los datos de la reserva de un aviso, los que necesita «Verificar» desde el modal de avisos (CAS-9,
  * 17/11/2026): la misma acción que en la ficha (correo al cliente) sin abrirla.
  */
-export type ReservaDeAviso = ReservaParaVerificar;
+export type ReservaDeAviso = ReservaParaVerificar & {
+  /** «Menú del día» (true) o «Carta» (false); solo cuenta de martes a jueves en la comida. */
+  menu_del_dia?: boolean | null;
+};
 
-const COLUMNAS_RESERVA_AVISO = "id, fecha, hora, nombre, telefono, email, numero_comensales, estado, espacio_id, notas_cliente, canal";
+const COLUMNAS_RESERVA_AVISO = "id, fecha, hora, nombre, telefono, email, numero_comensales, estado, espacio_id, notas_cliente, canal, menu_del_dia";
 const SIN_RESERVAS: ReadonlyMap<string, ReservaDeAviso> = new Map();
 
 /** Las reservas de una lista de avisos (una consulta), por id. */

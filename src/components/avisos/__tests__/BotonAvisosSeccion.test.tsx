@@ -12,11 +12,11 @@ const bd = vi.hoisted(() => ({
 // «Ver» en una reserva abre su ficha en un modal si se pueden editar reservas (11/11/2026, `useAbrirAviso`).
 const permiso = vi.hoisted(() => ({ editaReservas: false }));
 // Las reservas avisadas (12/11/2026: su estado; 17/11/2026, CAS-9: los datos para «Verificar»): sin consulta.
-const reservasAvisadas = vi.hoisted(() => ({ estado: "pendiente" }));
+const reservasAvisadas = vi.hoisted(() => ({ estado: "pendiente", hora: "21:00:00", menu_del_dia: false as boolean | null }));
 vi.mock("@/hooks/useEstadosReservasAvisos", () => ({
   useEstadosReservasAvisos: () => new Map([["res-r1", reservasAvisadas.estado]]),
   useReservasAvisos: () =>
-    new Map([["res-r1", { id: "res-r1", nombre: "Lucía", telefono: null, email: "lucia@x.test", fecha: "2026-12-01", hora: "21:00:00", numero_comensales: 2, estado: reservasAvisadas.estado, notas_cliente: null, espacio_id: null, canal: "web" }]]),
+    new Map([["res-r1", { id: "res-r1", nombre: "Lucía", telefono: null, email: "lucia@x.test", fecha: "2026-12-01", hora: reservasAvisadas.hora, numero_comensales: 2, estado: reservasAvisadas.estado, notas_cliente: null, espacio_id: null, canal: "web", menu_del_dia: reservasAvisadas.menu_del_dia }]]),
   EstadoReservaAviso: ({ aviso, estados }: { aviso: { referencia_id?: string | null }; estados: Map<string, string> }) =>
     aviso.referencia_id && estados.get(aviso.referencia_id) ? <span data-testid="estado-reserva-aviso">{estados.get(aviso.referencia_id)}</span> : null,
 }));
@@ -83,6 +83,8 @@ const pintar = (seccion: "reservas" | "facturas", inicio = "/inicio") =>
 beforeEach(() => {
   bd.revisados = [];
   reservasAvisadas.estado = "pendiente";
+  reservasAvisadas.hora = "21:00:00";
+  reservasAvisadas.menu_del_dia = false;
   acciones.aceptar.mockClear();
   bd.filas = [
     aviso("r1", "reserva_nueva", false, { referencia_tipo: "reserva", referencia_id: "res-r1" }),
@@ -128,6 +130,33 @@ describe("Botón «Avisos» de cada sección", () => {
     expect(bd.filas.filter((f) => !f.leida).map((f) => f.id)).toEqual(["s1", "s2", "f1", "o1"]);
     // El botón queda detrás del modal (aria-hidden): `hidden: true`.
     expect(await screen.findByRole("button", { name: "Avisos: ninguno sin revisar", hidden: true })).toBeInTheDocument();
+  });
+
+  it("el aviso de una reserva dice si eligió «Menú del día» o «Carta» (martes a jueves, comida)", async () => {
+    // 01/12/2026 es martes: a las 13:30 el cliente elige.
+    reservasAvisadas.hora = "13:30:00";
+    reservasAvisadas.menu_del_dia = true;
+    const { unmount } = pintar("reservas");
+    fireEvent.click(await screen.findByRole("button", { name: "Avisos: 2 sin revisar" }));
+    let modal = await screen.findByRole("dialog", { name: /Avisos de reservas/ });
+    expect(await within(modal).findByText("Menú del día")).toBeInTheDocument();
+    unmount();
+
+    reservasAvisadas.menu_del_dia = false;
+    const otra = pintar("reservas");
+    fireEvent.click(await screen.findByRole("button", { name: "Avisos: 2 sin revisar" }));
+    modal = await screen.findByRole("dialog", { name: /Avisos de reservas/ });
+    expect(await within(modal).findByTestId("insignia-carta")).toHaveTextContent("Carta");
+    otra.unmount();
+
+    // En la cena no hay elección: no sale nada.
+    reservasAvisadas.hora = "21:00:00";
+    pintar("reservas");
+    fireEvent.click(await screen.findByRole("button", { name: "Avisos: 2 sin revisar" }));
+    modal = await screen.findByRole("dialog", { name: /Avisos de reservas/ });
+    await within(modal).findByText("Aviso r1");
+    expect(within(modal).queryByTestId("insignia-carta")).not.toBeInTheDocument();
+    expect(within(modal).queryByText("Menú del día")).not.toBeInTheDocument();
   });
 
   it("«Revisado» marca el aviso con la RPC, lo quita de «Sin revisar» y baja el número", async () => {

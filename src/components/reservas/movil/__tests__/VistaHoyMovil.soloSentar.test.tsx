@@ -224,6 +224,28 @@ describe("VistaHoyMovil · como columna de escritorio", () => {
     expect(terminadas).not.toHaveTextContent("Ciro Cancela");
   });
 
+  it("cada fila dice si eligió «Menú» o «Carta» de martes a jueves en la comida (10/12/2026); en la cena, nada", () => {
+    const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const reservas = [
+      { ...res("m", "Mara Menú", "confirmada"), menu_del_dia: true },
+      { ...res("k", "Kike Carta", "confirmada"), menu_del_dia: false },
+      { ...res("x", "Xavi Cena", "confirmada"), hora: "21:30:00", menu_del_dia: false },
+    ] as never[];
+    // 10/11/2026 es martes.
+    render(
+      <QueryClientProvider client={cliente}>
+        <VistaHoyMovil reservas={reservas} fecha="2026-11-10" columna={{ busqueda: "", filtroTurno: "todo" }} />
+      </QueryClientProvider>,
+    );
+    const porLlegar = screen.getByRole("region", { name: "Por llegar" });
+    const filaDe = (nombre: string) => within(porLlegar).getByText(nombre).parentElement as HTMLElement;
+    expect(within(filaDe("Mara Menú")).getByTestId("menu-fila")).toHaveTextContent("Menú");
+    expect(within(filaDe("Mara Menú")).queryByTestId("carta-fila")).toBeNull();
+    expect(within(filaDe("Kike Carta")).getByTestId("carta-fila")).toHaveTextContent("Carta");
+    expect(within(filaDe("Xavi Cena")).queryByTestId("carta-fila")).toBeNull();
+    expect(within(filaDe("Xavi Cena")).queryByTestId("menu-fila")).toBeNull();
+  });
+
   it("sin «Sin mesa» ni «Tarde» (11/11/2026): el estado va junto al nombre", () => {
     montarEstados();
     const porLlegar = screen.getByRole("region", { name: "Por llegar" });
