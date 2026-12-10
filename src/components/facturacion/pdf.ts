@@ -1,4 +1,4 @@
-import { erroresFactura, facturaSchema, sinDatosFiscales, tituloRecibo, totalesRecibo, euros, type Factura } from "./modelo";
+import { erroresFactura, facturaSchema, sinDatosFiscales, subconceptosVisibles, tituloRecibo, totalesRecibo, euros, type Factura } from "./modelo";
 import { importesDesglose, textoUsos } from "./desgloseIa";
 
 export interface OpcionesPdf {
@@ -106,6 +106,21 @@ export async function crearPdfFactura(original: Factura, { borrador = false }: O
     derechaTexto(euros(l.precio), 150, y, 30);
     derechaTexto(euros(l.baseAntesGlobal), 192, y, 28);
     y += alto;
+    // Subconceptos (10/12/2026): lo que entra en el concepto, debajo y en pequeño; su importe ya está en el del concepto.
+    const subs = subconceptosVisibles(l);
+    if (subs.length) {
+      y -= 4;
+      for (const s of subs) {
+        doc.setFont("OficiosSans", "normal"); doc.setFontSize(7.5);
+        const lineas: string[] = doc.splitTextToSize("· " + (s.concepto.trim() || "Subconcepto pendiente"), 120);
+        if (y + lineas.length * 3.6 + 0.6 > limite) { pagina(); cabeceraTabla(); }
+        doc.setFont("OficiosSans", "normal"); doc.setFontSize(7.5); doc.setTextColor(90, 90, 90);
+        lineas.forEach((v, i) => doc.text(v, 22, y + i * 3.6));
+        if (s.importe !== undefined) doc.text(euros(s.importe), 192, y, { align: "right" });
+        y += lineas.length * 3.6 + 0.6;
+      }
+      y += 4;
+    }
     // Desglose de la IA (25/11/2026): debajo de su línea, en pequeño y sin sumar aparte.
     const partes = importesDesglose(l.baseAntesGlobal, l.desglose);
     if (partes.length) {
