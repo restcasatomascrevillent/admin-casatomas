@@ -30,6 +30,14 @@ export const catalogoSchema = z.object({
 });
 export type CatalogoFacturacion = z.infer<typeof catalogoSchema>;
 const texto = z.string().max(500);
+/** Máximo de subconceptos por concepto. */
+export const MAX_SUBCONCEPTOS = 30;
+const subconceptoSchema = z.object({
+  id: z.string(),
+  concepto: z.string().max(160),
+  /** Importe en euros (opcional): sin él, el subconcepto es solo descriptivo. */
+  importe: z.number().finite().min(0).max(1000000).optional(),
+});
 const parteSchema = z.object({
   nombre: z.string().max(120), nif: z.string().max(30), direccion: texto,
   email: z.string().max(120),
@@ -48,6 +56,24 @@ export const facturaSchema = z.object({
     precio: z.number().finite().min(0).max(1000000),
     descuento: z.number().finite().min(0).max(100),
     iva: z.number().finite().min(0).max(100),
+    /**
+     * Solo en la línea de la IA (OpenAI) de un pago mensual (25/11/2026): en qué se ha gastado,
+     * como PARTE de la línea (0–1), para que siga cuadrando si se cambia el precio o el descuento.
+     * Se pinta debajo de la línea en la pantalla y en el PDF; no cambia el total. Ver desgloseIa.ts.
+     */
+    desglose: z.array(z.object({
+      concepto: z.string().min(1).max(120),
+      parte: z.number().finite().min(0).max(1),
+      usos: z.number().int().min(0).max(100000000).optional(),
+    })).max(20).optional(),
+    /**
+     * Subconceptos (10/12/2026, petición del dueño: «que se puedan añadir subconceptos para
+     * desglosar lo que entra en cada cosa»). Se pintan debajo del concepto, en la pantalla y en
+     * el PDF. Si alguno lleva importe, el precio del concepto pasa a ser la suma de esos importes
+     * (ver `precioDeSubconceptos`); si ninguno lo lleva, son solo texto y el precio no cambia.
+     * Los recibos de antes no lo tienen y se leen igual.
+     */
+    subconceptos: z.array(subconceptoSchema).max(MAX_SUBCONCEPTOS).optional(),
   })).min(1).max(100),
   retencion: porcentajeSchema,
   descuentoGlobal: porcentajeSchema.optional(),
@@ -63,6 +89,7 @@ export const facturaSchema = z.object({
 export type Factura = z.infer<typeof facturaSchema>;
 export type LineaFactura = Factura["lineas"][number];
 export type ParteFactura = Factura["emisor"];
+export type Subconcepto = NonNullable<LineaFactura["subconceptos"]>[number];
 export const euros = (n: number) => new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR" }).format(n);
 /**
  * Redondeo comercial a céntimos: la mitad hacia arriba y simétrico en negativos.
@@ -80,6 +107,27 @@ export function nuevaLinea(categoria: LineaFactura["categoria"] = "Módulo"): Li
     periodicidad: categoria === "Instalación" ? "Puntual" : "Mensual",
     cantidad: 1, precio: 0, descuento: 0, iva: 0 };
 }
+// ─── Subconceptos ───────────────────────────────────────────────────────────
+
+export const nuevoSubconcepto = (): Subconcepto => ({ id: crypto.randomUUID(), concepto: "" });
+/** ¿Algún subconcepto lleva importe? Entonces el precio del concepto es su suma. */
+export const subconceptosConImporte = (l: Pick<LineaFactura, "subconceptos">) =>
+  (l.subconceptos ?? []).some(s => s.importe !== undefined);
+/** Suma de los importes de los subconceptos (los que no llevan importe no cuentan). */
+export const precioDeSubconceptos = (l: Pick<LineaFactura, "subconceptos">) =>
+  redondear((l.subconceptos ?? []).reduce((t, s) => t + (s.importe ?? 0), 0));
+/**
+ * Pone los subconceptos de una línea y, si alguno lleva importe, su precio pasa a ser la suma.
+ * Sin subconceptos, quita el campo (el documento queda como los de antes).
+ */
+export function conSubconceptos(l: LineaFactura, subconceptos: Subconcepto[]): LineaFactura {
+  if (!subconceptos.length) { const { subconceptos: _s, ...resto } = l; return resto; }
+  const siguiente = { ...l, subconceptos };
+  return subconceptosConImporte(siguiente) ? { ...siguiente, precio: precioDeSubconceptos(siguiente) } : siguiente;
+}
+/** Los subconceptos que se enseñan (en la vista y en el PDF): los que tienen texto o importe. */
+export const subconceptosVisibles = (l: Pick<LineaFactura, "subconceptos">) =>
+  (l.subconceptos ?? []).filter(s => s.concepto.trim() || s.importe !== undefined);
 export function nuevaFactura(emisor?: ParteFactura): Factura {
   const hoy = new Date();
   const localDate = (d: Date) => [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
@@ -152,6 +200,7 @@ export function erroresFactura(f: Factura): string[] {
   if (!f.cliente.nombre.trim()) errores.push("Indica el nombre del cliente.");
   if (tipoDeRecibo(f) === "mensual" && !textoMesRecibo(f.mes)) errores.push("Indica el mes que se paga.");
   if (f.lineas.some(l => !l.concepto.trim())) errores.push("Todos los conceptos deben tener una descripción.");
+  if (f.lineas.some(l => (l.subconceptos ?? []).some(s => !s.concepto.trim()))) errores.push("Todos los subconceptos deben tener una descripción.");
   const fechaValida = (v: string) => {
     const d = new Date(v + "T12:00:00Z");
     return Number.isFinite(d.getTime()) && d.toISOString().slice(0,10) === v;

@@ -12,13 +12,14 @@ import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { PestanasPagina } from "@/components/panel/PestanasPagina";
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from "@/components/ui/alert-dialog";
 import { useFacturacionOficiososia, type BorradorGuardado, type FacturaGuardada } from "@/hooks/useFacturacionOficiososia";
-import { categorias, periodicidades, nuevaFactura, totalesRecibo, erroresFactura, facturaSchema, euros, sinDatosFiscales, textoMesRecibo, tipoDeRecibo, tiposRecibo, TEXTO_TIPO_RECIBO, type Factura, type LineaFactura, type TipoRecibo } from "./modelo";
+import { categorias, periodicidades, nuevaFactura, totalesRecibo, erroresFactura, facturaSchema, euros, sinDatosFiscales, conSubconceptos, subconceptosConImporte, textoMesRecibo, tipoDeRecibo, tiposRecibo, TEXTO_TIPO_RECIBO, type Factura, type LineaFactura, type TipoRecibo } from "./modelo";
 import { VistaFactura } from "./VistaFactura";
 import { VistaPreviaPdf, type ReciboEnPrevia } from "./VistaPreviaPdf";
 import { SelectorServicios, EditarCatalogo } from "./SelectorServicios";
 import { FacturasEmitidas } from "./FacturasEmitidas";
 import { catalogoInicial, prepararNuevaFactura, agregarProductos, ultimaFacturaCliente, recuperarServicios, siguienteNumero, normalizar, aplicarGastosServicios, cambiarMes, cambiarTipo, anadirConcepto, anadirGastoServicio, descuentoAServicios, quitarConcepto, type GastoServicio } from "./catalogo";
 import { GastosServiciosRecibo } from "./GastosServiciosRecibo";
+import { SubconceptosConcepto } from "./SubconceptosConcepto";
 import { useGastosServiciosMes } from "@/hooks/useGastosServiciosMes";
 import { useAlturaDisponible } from "@/hooks/useAlturaDisponible";
 import { mensajeUsuario } from "@/lib/mensaje-usuario";
@@ -335,10 +336,11 @@ export function EditorFacturacion() {
 
               <div className="grid grid-cols-2 items-end gap-2 sm:grid-cols-4">
                 <Campo titulo="Cantidad"><Input type="number" min={0.01} max={100000} step="0.01" value={l.cantidad} onChange={e=>linea(l.id,{cantidad:Number(e.target.value)})} /></Campo>
-                <Campo titulo="Precio unitario (€)"><Input type="number" min={0} max={1000000} step="0.01" value={l.precio} onChange={e=>linea(l.id,{precio:Number(e.target.value)})} /></Campo>
+                <Campo titulo="Precio unitario (€)"><Input type="number" min={0} max={1000000} step="0.01" value={l.precio} readOnly={subconceptosConImporte(l)} title={subconceptosConImporte(l) ? "Es la suma de los subconceptos" : undefined} className={subconceptosConImporte(l) ? "bg-muted/50" : undefined} onChange={e=>{if(!subconceptosConImporte(l))linea(l.id,{precio:Number(e.target.value)});}} /></Campo>
                 <Campo titulo="Descuento (%)"><Input type="number" min={0} max={100} step="0.01" value={l.descuento} onChange={e=>linea(l.id,{descuento:Number(e.target.value)})} /></Campo>
                 <p className="pb-2 text-right text-sm font-medium">{euros(total.lineas[i].baseAntesGlobal)}</p>
               </div>
+              <SubconceptosConcepto linea={l} numero={j+1} cambiar={subs=>cambiar({...f,lineas:f.lineas.map(v=>v.id===l.id ? conSubconceptos(v,subs) : v)})} />
               <details className="rounded-md bg-muted/30 p-2"><summary className="cursor-pointer py-2.5 text-xs text-muted-foreground">Tipo y periodicidad · {l.periodicidad}</summary><div className="mt-2 grid grid-cols-2 gap-3"><Campo titulo="Tipo"><select aria-label="Tipo" className={selectClass} value={l.categoria} onChange={e => linea(l.id,{categoria:e.target.value as LineaFactura["categoria"]})}>{categorias.map(v => <option key={v}>{v}</option>)}</select></Campo>
                 <Campo titulo="Periodicidad"><select aria-label="Periodicidad" className={selectClass} value={l.periodicidad} onChange={e => linea(l.id,{periodicidad:e.target.value as LineaFactura["periodicidad"]})}>{periodicidades.map(v => <option key={v}>{v}</option>)}</select></Campo></div>
               </details>

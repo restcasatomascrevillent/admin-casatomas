@@ -2,6 +2,18 @@
 
 Publicaciones en producción de admin-casatomas. Cada entrada la escribe `scripts/release.mjs` al preparar la release y recoge solo los cambios incluidos en ella. La numeración 1.x empieza en 1.0.0; las versiones 0.N anteriores están en las Releases de GitHub.
 
+## [1.56.0] - 2026-12-10
+
+Objetivo: Gestor Gasto: subconceptos en los recibos y desglose de la IA en el pago mensual
+
+### Añadido
+- Gestor-gasto: el recibo mensual desglosa la IA por lo que se ha hecho en el panel ([#368](https://github.com/restcasatomascrevillent/admin-casatomas/pull/368))
+- Gestor-gasto: subconceptos en cada concepto del recibo ([#381](https://github.com/restcasatomascrevillent/admin-casatomas/pull/381))
+
+### Cambiado
+- Gestor-gasto: el recibo mensual ya no cobra Stripe ([#363](https://github.com/restcasatomascrevillent/admin-casatomas/pull/363))
+- Gestor-gasto: «Probar modelos de IA» no se cobra en el recibo mensual ([#371](https://github.com/restcasatomascrevillent/admin-casatomas/pull/371))
+
 ## [1.55.0] - 2026-11-29
 
 Objetivo: Precio de compra con IVA en vinos, ficha de informes-mensuales en logs, gráfica de precios y aviso de Telegram sin carga histórica

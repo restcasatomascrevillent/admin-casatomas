@@ -26,6 +26,22 @@ leen igual, pero se enseñan y se descargan como recibos (`sinDatosFiscales` en
 `src/components/facturacion/modelo.ts`): su total es el importe sin impuestos. Al volver a
 guardarlos quedan ya limpios. No es un documento fiscal: no sustituye a una factura.
 
+### Subconceptos
+
+Cada concepto puede llevar **subconceptos** («Añadir subconcepto», debajo de su precio) para
+desglosar lo que entra en él: p. ej. «Soporte y mantenimiento» → «Arreglo de reservas», «Informe
+de ventas». Cada subconcepto lleva una descripción y, si se quiere, un importe:
+
+- si **alguno lleva importe**, el precio del concepto pasa a ser la **suma** de esos importes (el
+  campo de precio queda bloqueado y lo dice); los que no llevan importe son solo texto;
+- si **ninguno lleva importe**, son solo el detalle y el precio se pone a mano como siempre.
+
+Salen debajo del concepto, en pequeño, en la vista previa y en el PDF; no suman aparte. Para emitir,
+cada subconcepto necesita descripción. Se guardan dentro del documento del recibo
+(`lineas[].subconceptos`, sin migración): los recibos de antes no los tienen y se leen igual. Los
+gastos de Servicios de un pago mensual no los llevan (se rehacen al cambiar de mes; la IA ya trae
+su propio desglose).
+
 La numeración de los recibos es propia: `R-AAAA-NNN` (las antiguas `FO-…` no cuentan).
 
 ## Dos tipos de recibo
