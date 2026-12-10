@@ -32,6 +32,7 @@ import { enlaceTelefono, telefonoLegible } from "@/lib/reservas/telefono";
 import { estaSentadaFuera } from "@/lib/reservas/sentarFuera";
 import { EtiquetaFuera } from "@/components/reservas/SentarFuera";
 import { FilasPorMenu, type ServicioMostrado } from "./FilasPorMenu";
+import { eligeMenuOCarta } from "@/lib/reservas/menuDelDia";
 
 type Reserva = ReservaMesaServicio;
 
@@ -99,6 +100,7 @@ export function ListaHoyEscritorio({
         señalada={señalada === r.id}
         onAbrir={() => onAbrir(r)}
         onSeñalar={onSeñalar}
+        fecha={servicio?.fecha}
       />
     );
   };
@@ -169,6 +171,7 @@ function FilaEscritorio({
   señalada,
   onAbrir,
   onSeñalar,
+  fecha,
 }: {
   reserva: Reserva;
   mesas: string[];
@@ -179,6 +182,8 @@ function FilaEscritorio({
   señalada: boolean;
   onAbrir: () => void;
   onSeñalar?: (id: string | null) => void;
+  /** Día a la vista ("yyyy-MM-dd"): de martes a jueves en la comida se marca «Menú» o «Carta». */
+  fecha?: string;
 }) {
   const info = ESTADOS_RESERVA[reserva.estado as EstadoReserva] ?? null;
   const tel = enlaceTelefono(reserva.telefono);
@@ -255,10 +260,19 @@ function FilaEscritorio({
                 </span>
               )
             )}
-            {reserva.menu_del_dia && (
-              <span className="shrink-0 rounded-full bg-violet-100 px-1.5 text-xs font-medium leading-5 text-violet-900 dark:bg-violet-950/60 dark:text-violet-200" title="Menú del día">
+            {/* Lo que eligió el cliente (10/12/2026, petición del dueño): «Menú» o «Carta». La elección solo existe de
+                martes a jueves en la comida; fuera de eso no sale nada. */}
+            {reserva.menu_del_dia ? (
+              <span className="shrink-0 rounded-full bg-violet-100 px-1.5 text-xs font-medium leading-5 text-violet-900 dark:bg-violet-950/60 dark:text-violet-200" title="Menú del día" data-testid="menu-fila">
                 Menú
               </span>
+            ) : (
+              reserva.menu_del_dia === false &&
+              eligeMenuOCarta(fecha, reserva.hora) && (
+                <span className="shrink-0 rounded-full border border-sky-300 px-1.5 text-xs font-medium leading-5 text-sky-800 dark:border-sky-800 dark:text-sky-300" title="Carta" data-testid="carta-fila">
+                  Carta
+                </span>
+              )
             )}
             {reserva.menu_cerrado && (
               <span
