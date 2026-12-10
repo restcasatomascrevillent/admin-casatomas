@@ -53,6 +53,26 @@ describe("editor de recibos",()=>{
     expect(rows[1]).toHaveTextContent(segundo!);
     expect(rows[2]).toHaveTextContent(primero!);
   });
+  it("añade subconceptos a un concepto: con importe, el precio es su suma y salen debajo en el recibo",()=>{
+    render(<EditorFacturacion/>);
+    fireEvent.click(screen.getByRole("button",{name:"2. Conceptos"}));
+    fireEvent.change(concepto(1).getByLabelText("Descripción"),{target:{value:"Soporte y mantenimiento"}});
+    const subs=within(screen.getByRole("group",{name:"Subconceptos del concepto 1"}));
+    fireEvent.click(subs.getByRole("button",{name:"Añadir subconcepto"}));
+    fireEvent.click(subs.getByRole("button",{name:"Añadir subconcepto"}));
+    fireEvent.change(subs.getByLabelText("Descripción del subconcepto 1 del concepto 1"),{target:{value:"Arreglo de reservas"}});
+    fireEvent.change(subs.getByLabelText("Importe del subconcepto 1 del concepto 1 (€)"),{target:{value:"40"}});
+    fireEvent.change(subs.getByLabelText("Descripción del subconcepto 2 del concepto 1"),{target:{value:"Informe de ventas"}});
+    fireEvent.change(subs.getByLabelText("Importe del subconcepto 2 del concepto 1 (€)"),{target:{value:"25.5"}});
+    expect(concepto(1).getByLabelText("Precio unitario (€)")).toHaveValue(65.5);
+    expect(concepto(1).getByLabelText("Precio unitario (€)")).toHaveAttribute("readonly");
+    fireEvent.click(subs.getByRole("button",{name:"Quitar subconcepto 2 del concepto 1"}));
+    expect(concepto(1).getByLabelText("Precio unitario (€)")).toHaveValue(40);
+    fireEvent.click(screen.getByRole("button",{name:"3. Revisar"}));
+    const recibo=within(screen.getByRole("article"));
+    expect(recibo.getByText("· Arreglo de reservas")).toBeInTheDocument();
+    expect(recibo.getAllByRole("row")).toHaveLength(3);
+  });
   it("confirma antes de eliminar un concepto y permite cancelar",async()=>{
     render(<EditorFacturacion/>);
     fireEvent.click(screen.getByRole("button",{name:"2. Conceptos"}));
