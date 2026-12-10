@@ -20,7 +20,7 @@
 //   · Los avisos de una misma factura van en UN mensaje (mensajeFactura): proveedor, nº y fecha, qué ha pasado
 //     (precio anterior → nuevo y %) y los enlaces al original en Drive y al panel.
 //   · Subidas de marisco o vino con su vino o plato en la carta: el precio con el mismo margen (sugerenciasCarta).
-//   · Las subidas de precio van aunque no suenen en la campana (AVISA_SIEMPRE).
+//   · Las subidas de precio van aunque no suenen en la campana (AVISA_SIEMPRE), si cuestan ≥ 5 €/mes.
 //   · Cierre del día (construirCierre): facturas subidas hoy y avisos del día, en el chat de Resúmenes.
 // ============================================================================
 
@@ -263,7 +263,14 @@ const campanaApagada = (a: Aviso): boolean => a.datos?.campana === false;
  * avisos_telegram_hay_pendientes (SQL, 20261222100000).
  */
 export const AVISA_SIEMPRE = ["facturas_precio_sube"];
-const campanaApagadaTelegram = (a: Aviso): boolean => campanaApagada(a) && !AVISA_SIEMPRE.includes(a.tipo);
+/**
+ * 10/12/2026 (20261226100000): de 9 subidas mandadas en producción, 6 costaban menos de 5 €/mes (harina
+ * +0,82 €/mes, limas +1,44 €/mes…). Una subida que no suena en la campana solo va si cuesta al menos esto al mes.
+ */
+export const SUBIDA_TELEGRAM_MIN_EUR_MES = 5;
+const subidaQuePesa = (a: Aviso): boolean => (numero(a.datos?.impacto_mes) ?? 0) >= SUBIDA_TELEGRAM_MIN_EUR_MES;
+const campanaApagadaTelegram = (a: Aviso): boolean =>
+  campanaApagada(a) && !(AVISA_SIEMPRE.includes(a.tipo) && subidaQuePesa(a));
 const esReserva = (a: Aviso): boolean => TIPOS_RESERVA.includes(a.tipo);
 
 /** Día siguiente (AAAA-MM-DD) de un día AAAA-MM-DD. */
