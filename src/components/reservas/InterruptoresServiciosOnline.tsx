@@ -21,6 +21,9 @@ import {
   useServiciosBloqueados,
   type TurnoBloqueable,
 } from "@/hooks/useServiciosBloqueados";
+import { useCambiarCierre, useCierresReserva } from "@/hooks/useCierresReserva";
+import { toast } from "sonner";
+import { mensajeUsuario } from "@/lib/mensaje-usuario";
 
 const AYUDA =
   "La web y el teléfono automático dejarán de aceptar reservas para ese servicio. Desde el panel se puede seguir apuntando.";
@@ -51,6 +54,11 @@ const TURNOS: Array<{
  * cerrar comida o cena»; del 11/11 al 12/11 cerraba sin preguntar); volver a abrir es un toque. Cerrado = botón rojo
  * relleno «Comida cerrada».
  * Solo afecta a la web y al teléfono automático. Sin «Editar» en Reservas se ven pero no se tocan.
+ *
+ * Misma fuente que el Calendario (10/12/2026, captura del dueño: el viernes 11/12 salía cerrado en el Calendario y
+ * aquí «Cerrar cena»): el estado sale de la RPC `servicios_cerrados_reserva` (cierres a mano del Calendario, cierre
+ * semanal y jueves sin reservas web) y también de las filas antiguas de `servicios_bloqueados`. Cerrar escribe en
+ * `cierres_reserva`, como el Calendario, para que los dos sitios digan lo mismo; abrir quita el cierre de las dos.
  */
 export function InterruptoresServiciosOnline({
   fecha,
@@ -63,8 +71,25 @@ export function InterruptoresServiciosOnline({
    * Sin la ayuda (i) desde el 11/11/2026 (petición del dueño): la explicación va en el `title` de cada botón. */
   compacta?: boolean;
 }) {
-  const { estaBloqueado, cambiar, disponible, guardando } =
-    useServiciosBloqueados(fecha);
+  const antiguos = useServiciosBloqueados(fecha);
+  const { data: cierresDia } = useCierresReserva(fecha || null, fecha || null);
+  const cambiarCierre = useCambiarCierre();
+  const cerradoEnCalendario = (turno: TurnoBloqueable) =>
+    !!cierresDia?.cierres.some((c) => c.fecha === fecha && c.turno === turno);
+  const estaBloqueado = (turno: TurnoBloqueable) => cerradoEnCalendario(turno) || antiguos.estaBloqueado(turno);
+  // Sin la migración de cierres (o aún cargando) no se puede guardar en `cierres_reserva`.
+  const disponible = !!cierresDia && !cierresDia.esquemaPendiente;
+  const guardando = antiguos.guardando || cambiarCierre.isPending;
+  const cambiar = (turno: TurnoBloqueable, cerrar: boolean) => {
+    // Abrir: también la fila antigua de `servicios_bloqueados`, si la hay (la web mira las dos).
+    if (!cerrar && antiguos.estaBloqueado(turno)) antiguos.cambiar(turno, false);
+    if (cerrar || cerradoEnCalendario(turno)) {
+      cambiarCierre.mutate(
+        { fecha, turnos: [turno], cerrar },
+        { onError: (e) => toast.error(mensajeUsuario(e, "No se ha podido guardar el cambio. Inténtalo de nuevo.")) },
+      );
+    }
+  };
   const { canAccess: puedeEditar } = useCanAccessSection("reservas", "edit");
   // El turno que se va a cerrar, a la espera del «Sí, cerrar».
   const [porCerrar, setPorCerrar] = useState<(typeof TURNOS)[number] | null>(null);
