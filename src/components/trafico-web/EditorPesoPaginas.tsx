@@ -93,7 +93,8 @@ export function EditorPesoPaginas() {
       <DialogTrigger asChild>
         <Button variant="ghost" size="sm" className="h-11 gap-2 px-3 text-muted-foreground hover:text-foreground">
           <Scale className="h-4 w-4" aria-hidden />
-          Pesos por página
+          {/* En el móvil solo el icono (sin scroll, 10/12/2026); el texto sigue siendo su nombre accesible. */}
+          <span className="sr-only sm:not-sr-only">Pesos por página</span>
         </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
