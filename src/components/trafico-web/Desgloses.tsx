@@ -5,6 +5,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { EstadoErrorCarga } from "@/components/EstadoErrorCarga";
 import { useDesgloseTrafico, type DimensionDesglose, type FiltroProyecto } from "@/hooks/useTraficoWeb";
 import { esNulo, fmtNumero, fmtPct, SIN_DATOS } from "./formato";
+import { BloquesUnoAUno } from "./BloquesUnoAUno";
 
 const DISPOSITIVOS: Record<string, string> = {
   desktop: "Ordenador",
@@ -97,10 +98,12 @@ function Desglose({ proyecto, dimension, titulo, icono: Icono, desde, hasta }: D
 
 export function Desgloses({ proyecto, desde, hasta }: { proyecto: FiltroProyecto; desde: string; hasta: string }) {
   return (
-    <div className="grid gap-4 md:grid-cols-3">
-      {CONFIG.map((c) => (
+    <BloquesUnoAUno
+      etiqueta="los desgloses"
+      className="grid gap-4 md:grid-cols-3"
+      bloques={CONFIG.map((c) => (
         <Desglose key={c.dimension} proyecto={proyecto} desde={desde} hasta={hasta} {...c} />
       ))}
-    </div>
+    />
   );
 }

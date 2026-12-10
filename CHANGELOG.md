@@ -2,6 +2,13 @@
 
 Publicaciones en producción de admin-casatomas. Cada entrada la escribe `scripts/release.mjs` al preparar la release y recoge solo los cambios incluidos en ella. La numeración 1.x empieza en 1.0.0; las versiones 0.N anteriores están en las Releases de GitHub.
 
+## [1.56.1] - 2026-12-10
+
+Objetivo: Tráfico web cabe entero en la pantalla, sin scroll vertical ni lateral
+
+### Cambiado
+- Trafico-web: sin scroll vertical ni lateral (pestañas y tablas paginadas) ([#383](https://github.com/restcasatomascrevillent/admin-casatomas/pull/383))
+
 ## [1.56.0] - 2026-12-10
 
 Objetivo: Gestor Gasto: subconceptos en los recibos y desglose de la IA en el pago mensual
