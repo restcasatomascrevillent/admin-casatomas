@@ -7,6 +7,9 @@
 // tiene que poder hacerse con el teclado). Las etiquetas las pone la web en
 // cada idioma; aquí solo se elige el tipo.
 //
+// «Ver cartel» abre en grande una foto propia (un cartel alto, p. ej. el menú
+// de Nochevieja): se sube aquí debajo al añadir el botón.
+//
 // «Échale un vistazo» solo se ofrece con un plato de la carta enlazado (al
 // enlazarlo se añade solo, si cabe), y
 // «Ver menú» abre el editor del menú de la novedad. Las reglas y el payload
@@ -21,10 +24,14 @@ import {
   ChevronDown,
   ChevronUp,
   Eye,
+  ImageIcon,
   Info,
+  Loader2,
   Phone,
   Plus,
+  Trash2,
   Unlink,
+  Upload,
   UtensilsCrossed,
   X,
 } from "lucide-react";
@@ -32,6 +39,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { PlatoDeCarta } from "@/hooks/usePlatosParaMenu";
+import { ACCEPT_FOTO, MAX_FOTO_MB } from "@/lib/validarFoto";
 import {
   ETIQUETA_BOTON,
   MAX_BOTONES,
@@ -49,6 +57,7 @@ const ICONO_BOTON: Record<TipoBoton, ComponentType<{ className?: string }>> = {
   llamar: Phone,
   ver_menu: BookOpen,
   ver_plato: Eye,
+  ver_foto: ImageIcon,
 };
 
 export const TEXTO_AYUDA_PLATO =
@@ -70,6 +79,11 @@ export interface BloqueBotonesNovedadProps {
   platoRetirado: boolean;
   /** Lo que impide guardar (validarBotonesNovedad). */
   errores: ErrorBotones[];
+  /** Foto de «Ver cartel» (URL pública) o null. */
+  fotoBoton?: string | null;
+  subiendoFoto?: boolean;
+  onSubirFoto?: (archivo: File) => void;
+  onQuitarFoto?: () => void;
 }
 
 export function BloqueBotonesNovedad({
@@ -86,7 +100,13 @@ export function BloqueBotonesNovedad({
   onReintentarPlatos,
   platoRetirado,
   errores,
+  fotoBoton = null,
+  subiendoFoto = false,
+  onSubirFoto,
+  onQuitarFoto,
 }: BloqueBotonesNovedadProps) {
+  const fotoInputRef = useRef<HTMLInputElement>(null);
+  const tieneVerFoto = botones.includes("ver_foto");
   const plato = platoId ? platosPorId.get(platoId) : undefined;
   const nombrePlato = plato?.nombre?.trim() || null;
   const lleno = botones.length >= MAX_BOTONES;
@@ -142,6 +162,7 @@ export function BloqueBotonesNovedad({
   const descripcion = (tipo: TipoBoton) => {
     if (tipo === "llamar") return "Abre el marcador con el teléfono del restaurante.";
     if (tipo === "ver_menu") return "Abre el menú de esta novedad (lo compones abajo).";
+    if (tipo === "ver_foto") return "Abre en grande la foto que subas abajo (un cartel, un menú…).";
     return nombrePlato ? `Lleva a «${nombrePlato}» en la carta.` : "Lleva al plato enlazado en la carta.";
   };
 
@@ -377,6 +398,88 @@ export function BloqueBotonesNovedad({
             <Info className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
             {TEXTO_AYUDA_PLATO}
           </p>
+        </div>
+      )}
+
+      {(tieneVerFoto || fotoBoton) && (
+        <div className="space-y-2 rounded-lg border bg-muted/20 p-3" data-testid="foto-boton">
+          <p className="text-sm font-medium">Foto de «{ETIQUETA_BOTON.ver_foto}»</p>
+          <p className="text-xs text-muted-foreground">
+            Se ve entera, sin recortar, en una ventana del tamaño de la foto. Sube la imagen con la mejor resolución
+            que tengas para que el texto se lea bien en el móvil (JPG, PNG o WebP, hasta {MAX_FOTO_MB} MB).
+          </p>
+          <input
+            ref={fotoInputRef}
+            type="file"
+            accept={ACCEPT_FOTO}
+            className="sr-only"
+            tabIndex={-1}
+            aria-hidden="true"
+            data-testid="input-foto-boton"
+            onChange={(e) => {
+              const archivo = e.target.files?.[0];
+              e.target.value = "";
+              if (archivo) onSubirFoto?.(archivo);
+            }}
+          />
+          {fotoBoton ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <img
+                src={fotoBoton}
+                alt="Foto del botón"
+                className="h-28 w-auto max-w-[8rem] rounded-md border bg-muted object-contain"
+              />
+              <div className="flex flex-wrap gap-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-11 px-3"
+                  disabled={subiendoFoto || !onSubirFoto}
+                  onClick={() => fotoInputRef.current?.click()}
+                >
+                  {subiendoFoto ? (
+                    <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Upload className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+                  )}
+                  Cambiar foto
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-11 px-3 text-destructive hover:text-destructive"
+                  disabled={subiendoFoto}
+                  onClick={() => onQuitarFoto?.()}
+                >
+                  <Trash2 className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+                  Quitar foto
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-11 px-3"
+              disabled={subiendoFoto || !onSubirFoto}
+              onClick={() => fotoInputRef.current?.click()}
+            >
+              {subiendoFoto ? (
+                <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Upload className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+              )}
+              {subiendoFoto ? "Subiendo..." : "Subir foto"}
+            </Button>
+          )}
+          {fotoBoton && !tieneVerFoto && (
+            <p className="text-xs text-muted-foreground">
+              Añade «{ETIQUETA_BOTON.ver_foto}» para que la tarjeta la abra; sin el botón, la foto no se guarda.
+            </p>
+          )}
         </div>
       )}
 
