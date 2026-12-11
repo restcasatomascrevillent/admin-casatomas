@@ -36,6 +36,8 @@ export interface Vino {
   expanded: boolean | null;
   imagen_url: string | null;
   imagen_posicion_y: number | null;
+  /** «Foto en la web» (20261227100000): false = la web no enseña la foto. Ausente antes de esa migración. */
+  mostrar_foto_web?: boolean;
   touza: boolean | null;
   restaurante: boolean | null;
   featured: boolean | null;
@@ -514,6 +516,29 @@ export function useVinos() {
     ? Array.from(new Set(vinos.map((v) => v.ubicacion_pais).filter(Boolean))) as string[]
     : [];
 
+  /**
+   * Interruptor «Foto en la web» (11/12/2026): false = la web no enseña la foto,
+   * que sigue guardada. Columna de 20261227100000_mostrar_foto_web: el panel no
+   * la pide por nombre (select('*')) y no está en types.ts hasta regenerarlo.
+   */
+  const toggleFotoWeb = useMutation({
+    mutationFn: async ({ id, mostrar }: { id: string; mostrar: boolean; nombre?: string }) => {
+      const { error } = await supabase
+        .from("Vinos")
+        .update({ mostrar_foto_web: mostrar } as never)
+        .eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: (_data, { mostrar, nombre }) => {
+      queryClient.invalidateQueries({ queryKey: ["vinos"] });
+      avisar(`La foto de ${nombre || "el vino"} ${mostrar ? "vuelve a verse" : "deja de verse"} en la web`);
+    },
+    onError: (error) => {
+      toast.error("No se pudo cambiar la foto en la web");
+      console.error(error);
+    },
+  });
+
   return {
     vinos,
     isLoading,
@@ -526,6 +551,7 @@ export function useVinos() {
     eliminarVino,
     guardarOrden,
     toggleExpanded,
+    toggleFotoWeb,
     toggleRestaurante,
     toggleTouza,
   };

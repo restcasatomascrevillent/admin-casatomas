@@ -24,7 +24,7 @@ vi.mock("@/components/carta/parker/usePuntuacionesParker", () => ({
 vi.mock("@/hooks/useVinos", () => ({
   useVinos: () => ({
     eliminarVino: mutacion(),
-    toggleExpanded: mutacion(),
+    toggleExpanded: mutacion(), toggleFotoWeb: mutacion(),
     toggleRestaurante: mutacion(m.restaurante),
     toggleTouza: mutacion(m.touza),
     actualizarVino: mutacion(),

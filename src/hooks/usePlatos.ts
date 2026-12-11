@@ -54,6 +54,8 @@ export interface Plato {
   updated_at: string | null;
   /** Carpeta del plato en Drive (marketing/Platos/…; 20261201120000). Ausente antes de esa migración. */
   drive_folder_id?: string | null;
+  /** «Foto en la web» (20261227100000): false = la web no enseña la foto. Ausente antes de esa migración. */
+  mostrar_foto_web?: boolean;
 }
 
 export interface NuevoPlato {
@@ -596,6 +598,29 @@ export function usePlatos() {
     ? Array.from(new Set(platos.map((p) => normalizarUnidadPlato(p.unidad))))
     : [];
 
+  /**
+   * Interruptor «Foto en la web» (11/12/2026): false = la web no enseña la foto,
+   * que sigue guardada. Columna de 20261227100000_mostrar_foto_web: el panel no
+   * la pide por nombre (select('*')) y no está en types.ts hasta regenerarlo.
+   */
+  const toggleFotoWeb = useMutation({
+    mutationFn: async ({ id, mostrar }: { id: string; mostrar: boolean; nombre?: string }) => {
+      const { error } = await supabase
+        .from("Platos")
+        .update({ mostrar_foto_web: mostrar } as never)
+        .eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: (_data, { mostrar, nombre }) => {
+      queryClient.invalidateQueries({ queryKey: ["platos"] });
+      avisar(`La foto de ${nombre || "el plato"} ${mostrar ? "vuelve a verse" : "deja de verse"} en la web`);
+    },
+    onError: (error) => {
+      toast.error("No se pudo cambiar la foto en la web");
+      console.error(error);
+    },
+  });
+
   return {
     platos,
     isLoading,
@@ -606,6 +631,7 @@ export function usePlatos() {
     eliminarPlato,
     toggleActivado,
     toggleExpanded,
+    toggleFotoWeb,
     guardarOrden,
     toggleRestaurante,
     toggleTouza,
