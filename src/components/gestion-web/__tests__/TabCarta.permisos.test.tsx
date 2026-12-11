@@ -80,13 +80,13 @@ const VINOS = [
 vi.mock("@/hooks/usePlatos", () => ({
   usePlatos: () => ({
     platos: PLATOS, isLoading: false, categorias: ["ENTRANTES"], guardarOrden: mutacion("ordenarPlatos"),
-    toggleExpanded: mutacion("expandir"), toggleActivado: mutacion("activar"), eliminarPlato: mutacion("eliminar"), actualizarPlato: mutacion("actualizar"),
+    toggleExpanded: mutacion("expandir"), toggleFotoWeb: mutacion("foto-web"), toggleActivado: mutacion("activar"), eliminarPlato: mutacion("eliminar"), actualizarPlato: mutacion("actualizar"),
   }),
 }));
 vi.mock("@/hooks/useVinos", () => ({
   useVinos: () => ({
     vinos: VINOS, isLoading: false, categorias: ["VINOS BLANCOS — RÍAS BAIXAS"], guardarOrden: mutacion("ordenarVinos"),
-    eliminarVino: mutacion("eliminar"), toggleExpanded: mutacion("expandir"), toggleRestaurante: mutacion("restaurante"),
+    eliminarVino: mutacion("eliminar"), toggleExpanded: mutacion("expandir"), toggleFotoWeb: mutacion("foto-web"), toggleRestaurante: mutacion("restaurante"),
     toggleTouza: mutacion("touza"), actualizarVino: mutacion("actualizar"),
   }),
 }));

@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { FotoExpandidaToggle } from "./FotoExpandidaToggle";
+import { FotoEnWebToggle } from "./FotoEnWebToggle";
 import { toast } from "sonner";
 import { etiquetaAlergeno, parseAlergenos } from "@/lib/alergenos";
 import {
@@ -22,11 +23,9 @@ import { VisibilidadToggles } from "./VisibilidadToggles";
 import { EditarVinoModal } from "./EditarVinoModal";
 import { ImagePositionSelector } from "../gestion-web/ImagePositionSelector";
 import { AccionesTarjeta, EstadoLectura, EtiquetaCategoria } from "./PartesTarjetaCarta";
-import { lineaFotoExpandida } from "./estadoLectura";
+import { lineaFotoEnWeb, lineaFotoExpandida } from "./estadoLectura";
 import { FotoRapidaCarta, type FotoRapidaHandle } from "./FotoRapidaCarta";
 import { TarjetaCartaLateral } from "./TarjetaCartaLateral";
-import { EtiquetaFotoWeb } from "./EtiquetaFotoWeb";
-import { estadoFotoWebVino } from "./fotoEnWeb";
 import { cartasVino, EXPLICACION_CARTAS_VINO, textoPublicacionVino, vinoPublicado } from "./publicacionVino";
 import { avisoTarjetaSinOrigen, mensajeFaltaOrigen, origenVinoClaro } from "@/lib/origen-vino";
 import { ETIQUETA_ORIGEN_POR_CONFIRMAR } from "@/lib/tipos-vino";
@@ -68,6 +67,7 @@ export function ListaVinos({ vinos, soloLectura = false }: ListaVinosProps) {
   const {
     eliminarVino,
     toggleExpanded,
+    toggleFotoWeb,
     toggleRestaurante,
     toggleTouza,
     actualizarVino,
@@ -180,7 +180,6 @@ export function ListaVinos({ vinos, soloLectura = false }: ListaVinosProps) {
                       url: vino.imagen_url!,
                       alt: nombre,
                       onAbrir: () => setFotoAVisualizar({ url: vino.imagen_url!, nombre }),
-                      superpuesto: <EtiquetaFotoWeb estado={estadoFotoWebVino(vino)} />,
                     }
                   : null
               }
@@ -231,6 +230,7 @@ export function ListaVinos({ vinos, soloLectura = false }: ListaVinosProps) {
                       { texto: textoPublicacionVino(cartas), tono: publicado ? "normal" : "apagado" },
                       !origenClaro && { texto: avisoTarjetaSinOrigen(vino), tono: "aviso" },
                       lineaFotoExpandida(vino.imagen_url, vino.expanded),
+                      lineaFotoEnWeb(vino.imagen_url, vino.mostrar_foto_web),
                     ]}
                   />
                 ) : (
@@ -267,6 +267,13 @@ export function ListaVinos({ vinos, soloLectura = false }: ListaVinosProps) {
                       expanded={vino.expanded}
                       isPending={toggleExpanded.isPending}
                       onChange={(checked) => handleToggleExpanded(vino, checked)}
+                    />
+                    <FotoEnWebToggle
+                      imagenUrl={vino.imagen_url}
+                      nombre={nombre}
+                      mostrar={vino.mostrar_foto_web}
+                      isPending={toggleFotoWeb.isPending}
+                      onChange={(mostrar) => toggleFotoWeb.mutate({ id: vino.id, mostrar, nombre })}
                     />
                   </>
                 )

@@ -11,8 +11,6 @@ export interface FotoTarjeta {
   onAbrir?: () => void;
   /** Nombre accesible del botón de «abrir en grande». */
   etiquetaAbrir?: string;
-  /** Algo encima de la foto, en una esquina (p. ej. la etiqueta «Activa en web»). */
-  superpuesto?: ReactNode;
 }
 
 interface TarjetaCartaLateralProps {
@@ -136,7 +134,6 @@ export function TarjetaCartaLateral({
           ) : (
             imagen
           )}
-          {fotoVisible.superpuesto}
         </div>
 
         <div className="flex min-w-0 flex-1 flex-col gap-2">

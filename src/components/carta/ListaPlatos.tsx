@@ -9,6 +9,7 @@ import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
 import { FotoExpandidaToggle } from "./FotoExpandidaToggle";
+import { FotoEnWebToggle } from "./FotoEnWebToggle";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -21,14 +22,11 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { VisibilidadToggles } from "./VisibilidadToggles";
-import { EtiquetaFotoWeb } from "./EtiquetaFotoWeb";
-import { estadoFotoWebPlato } from "./fotoEnWeb";
-import { useConfiguracionWeb } from "@/hooks/useConfiguracionWeb";
 import { EditarPlatoModal } from "./EditarPlatoModal";
 import { ImagePositionSelector } from "../gestion-web/ImagePositionSelector";
 import { etiquetaAlergeno, parseAlergenos } from "@/lib/alergenos";
 import { AccionesTarjeta, EstadoLectura, EtiquetaCategoria } from "./PartesTarjetaCarta";
-import { lineaActivado, lineaFotoExpandida } from "./estadoLectura";
+import { lineaActivado, lineaFotoEnWeb, lineaFotoExpandida } from "./estadoLectura";
 import { FotoRapidaCarta, type FotoRapidaHandle } from "./FotoRapidaCarta";
 import { useInRouterContext } from "react-router-dom";
 import { AbrirPlatoDesdeUrl } from "./video/AbrirPlatoDesdeUrl";
@@ -54,14 +52,13 @@ interface ListaPlatosProps {
 export function ListaPlatos({ platos, soloLectura = false }: ListaPlatosProps) {
   const {
     toggleExpanded,
+    toggleFotoWeb,
     toggleActivado,
     eliminarPlato,
     actualizarPlato,
     refrescarPlatos,
   } = usePlatos();
   const { trabajos: trabajosVideo } = useColaVideos();
-  // Para la etiqueta «Activa en web» de cada foto (interruptor global de fotos de platos).
-  const { mostrarFotosPlatos } = useConfiguracionWeb();
   const [platoAEliminar, setPlatoAEliminar] = useState<Plato | null>(null);
   const [platoAEditar, setPlatoAEditar] = useState<Plato | null>(null);
   const [fotoAVisualizar, setFotoAVisualizar] = useState<{ url: string; nombre: string } | null>(null);
@@ -179,7 +176,6 @@ export function ListaPlatos({ platos, soloLectura = false }: ListaPlatosProps) {
                   })
                 }
               >
-                <EtiquetaFotoWeb estado={estadoFotoWebPlato({ ...plato, imagen_url: plato.imagen_url }, mostrarFotosPlatos.casa_tomas)} />
                 <img 
                   src={plato.imagen_url} 
                   alt={plato.nombre || "Plato"} 
@@ -238,7 +234,7 @@ export function ListaPlatos({ platos, soloLectura = false }: ListaPlatosProps) {
               </div>
 
               {soloLectura ? (
-                <EstadoLectura lineas={[lineaActivado(plato.activado), lineaFotoExpandida(plato.imagen_url, plato.expanded)]} />
+                <EstadoLectura lineas={[lineaActivado(plato.activado), lineaFotoExpandida(plato.imagen_url, plato.expanded), lineaFotoEnWeb(plato.imagen_url, plato.mostrar_foto_web)]} />
               ) : (
                 <>
                   {/* Visibilidad Web */}
@@ -261,6 +257,13 @@ export function ListaPlatos({ platos, soloLectura = false }: ListaPlatosProps) {
                     expanded={plato.expanded}
                     isPending={toggleExpanded.isPending}
                     onChange={(checked) => handleToggleExpanded(plato, checked)}
+                  />
+                  <FotoEnWebToggle
+                    imagenUrl={plato.imagen_url}
+                    nombre={plato.nombre || "Plato"}
+                    mostrar={plato.mostrar_foto_web}
+                    isPending={toggleFotoWeb.isPending}
+                    onChange={(mostrar) => toggleFotoWeb.mutate({ id: plato.id, mostrar, nombre: plato.nombre ?? undefined })}
                   />
                 </>
               )}

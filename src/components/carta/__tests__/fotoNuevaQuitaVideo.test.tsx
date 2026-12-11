@@ -17,11 +17,10 @@ const mocks = vi.hoisted(() => ({
   info: vi.fn(),
 }));
 
-// Etiqueta «Activa en web» de la foto (11/12/2026): lee el interruptor global de fotos con react-query.
-vi.mock("@/hooks/useConfiguracionWeb", () => ({ useConfiguracionWeb: () => ({ mostrarFotosPlatos: { casa_tomas: true, touza: true } }) }));
 vi.mock("@/hooks/usePlatos", () => ({
   usePlatos: () => ({
     toggleExpanded: { mutate: vi.fn(), isPending: false },
+    toggleFotoWeb: { mutate: vi.fn(), isPending: false },
     toggleActivado: { mutate: vi.fn(), isPending: false },
     eliminarPlato: { mutate: vi.fn(), isPending: false },
     actualizarPlato: { mutate: vi.fn(), mutateAsync: mocks.actualizar, isPending: false },
