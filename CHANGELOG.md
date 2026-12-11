@@ -9,6 +9,13 @@ Objetivo: Botón «Ver cartel» con foto en las novedades
 ### Añadido
 - Gestor-web: botón «Ver cartel» con foto propia en las novedades ([#394](https://github.com/restcasatomascrevillent/admin-casatomas/pull/394))
 
+## [1.59.0] - 2026-12-11
+
+Objetivo: Etiqueta «Activa en web» sobre la foto de platos y vinos
+
+### Añadido
+- Carta: etiqueta «Activa en web» sobre la foto de platos y vinos ([#392](https://github.com/restcasatomascrevillent/admin-casatomas/pull/392))
+
 ## [1.58.0] - 2026-12-11
 
 Objetivo: Interruptor de fotos de platos visible en Gestor web › Carta › Platos

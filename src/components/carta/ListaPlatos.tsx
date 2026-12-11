@@ -21,6 +21,9 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { VisibilidadToggles } from "./VisibilidadToggles";
+import { EtiquetaFotoWeb } from "./EtiquetaFotoWeb";
+import { estadoFotoWebPlato } from "./fotoEnWeb";
+import { useConfiguracionWeb } from "@/hooks/useConfiguracionWeb";
 import { EditarPlatoModal } from "./EditarPlatoModal";
 import { ImagePositionSelector } from "../gestion-web/ImagePositionSelector";
 import { etiquetaAlergeno, parseAlergenos } from "@/lib/alergenos";
@@ -57,6 +60,8 @@ export function ListaPlatos({ platos, soloLectura = false }: ListaPlatosProps) {
     refrescarPlatos,
   } = usePlatos();
   const { trabajos: trabajosVideo } = useColaVideos();
+  // Para la etiqueta «Activa en web» de cada foto (interruptor global de fotos de platos).
+  const { mostrarFotosPlatos } = useConfiguracionWeb();
   const [platoAEliminar, setPlatoAEliminar] = useState<Plato | null>(null);
   const [platoAEditar, setPlatoAEditar] = useState<Plato | null>(null);
   const [fotoAVisualizar, setFotoAVisualizar] = useState<{ url: string; nombre: string } | null>(null);
@@ -174,6 +179,7 @@ export function ListaPlatos({ platos, soloLectura = false }: ListaPlatosProps) {
                   })
                 }
               >
+                <EtiquetaFotoWeb estado={estadoFotoWebPlato({ ...plato, imagen_url: plato.imagen_url }, mostrarFotosPlatos.casa_tomas)} />
                 <img 
                   src={plato.imagen_url} 
                   alt={plato.nombre || "Plato"} 

@@ -25,6 +25,8 @@ import { AccionesTarjeta, EstadoLectura, EtiquetaCategoria } from "./PartesTarje
 import { lineaFotoExpandida } from "./estadoLectura";
 import { FotoRapidaCarta, type FotoRapidaHandle } from "./FotoRapidaCarta";
 import { TarjetaCartaLateral } from "./TarjetaCartaLateral";
+import { EtiquetaFotoWeb } from "./EtiquetaFotoWeb";
+import { estadoFotoWebVino } from "./fotoEnWeb";
 import { cartasVino, EXPLICACION_CARTAS_VINO, textoPublicacionVino, vinoPublicado } from "./publicacionVino";
 import { avisoTarjetaSinOrigen, mensajeFaltaOrigen, origenVinoClaro } from "@/lib/origen-vino";
 import { ETIQUETA_ORIGEN_POR_CONFIRMAR } from "@/lib/tipos-vino";
@@ -178,6 +180,7 @@ export function ListaVinos({ vinos, soloLectura = false }: ListaVinosProps) {
                       url: vino.imagen_url!,
                       alt: nombre,
                       onAbrir: () => setFotoAVisualizar({ url: vino.imagen_url!, nombre }),
+                      superpuesto: <EtiquetaFotoWeb estado={estadoFotoWebVino(vino)} />,
                     }
                   : null
               }

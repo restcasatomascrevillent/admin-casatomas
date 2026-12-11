@@ -52,6 +52,9 @@ import { SelectorFotoCarta } from "./recorte/SelectorFotoCarta";
 import { trasGuardarFotoCarta } from "./recorte/avisoGuardadoSinFondo";
 import { noCerrarAlTocarFuera } from "./dialogoCarta";
 import { BotonCambiarFondo } from "./recorte/BotonCambiarFondo";
+import { EtiquetaFotoWeb, NotaFotoWeb } from "./EtiquetaFotoWeb";
+import { estadoFotoWebPlato } from "./fotoEnWeb";
+import { useConfiguracionWeb } from "@/hooks/useConfiguracionWeb";
 import { rutaEnBucket, subirFotoCarta } from "./subirFotoCarta";
 import { borrarFotoSiNoSeUsa } from "@/lib/storage-carta";
 import { Plato, usePlatos } from "@/hooks/usePlatos";
@@ -144,6 +147,12 @@ export function EditarPlatoModal({
   const imageFile = fotoCarta.original;
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [removeImage, setRemoveImage] = useState(false);
+  const { mostrarFotosPlatos } = useConfiguracionWeb();
+  // «Activa en web» solo para la foto guardada: una foto nueva aún no está en la web.
+  const estadoFotoGuardada =
+    plato?.imagen_url && imagePreview === plato.imagen_url
+      ? estadoFotoWebPlato({ ...plato, imagen_url: plato.imagen_url }, mostrarFotosPlatos.casa_tomas)
+      : null;
   // Se ha elegido un fichero de foto NUEVO (no solo otro fondo para la misma).
   const [fotoNueva, setFotoNueva] = useState(false);
   const [isUploadingImage, setIsUploadingImage] = useState(false);
@@ -678,6 +687,7 @@ export function EditarPlatoModal({
                       <SelectorFotoCarta recorte={fotoCarta} alt="Foto del plato" />
                     ) : imagePreview ? (
                       <div className="relative inline-block">
+                        {estadoFotoGuardada && <EtiquetaFotoWeb estado={estadoFotoGuardada} />}
                         <img
                           src={imagePreview}
                           alt="Vista previa"
@@ -703,6 +713,7 @@ export function EditarPlatoModal({
                         </span>
                       </div>
                     )}
+                    {!fotoCarta.original && estadoFotoGuardada && <NotaFotoWeb estado={estadoFotoGuardada} />}
                     <div className="flex gap-2">
                       <Button
                         type="button"
