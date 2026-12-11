@@ -48,6 +48,7 @@ import { esCategoriaOrigenPendiente } from "@/lib/tipos-vino";
 import { categoriasConOrigen } from "@/lib/origen-vino";
 import { filtrarPorVisibilidad, type FiltroVisibilidad } from "@/lib/visibilidad-carta";
 import { InterruptorCartaBebidas } from "@/components/carta/InterruptorCartaBebidas";
+import { InterruptoresFotosPlatos } from "@/components/carta/InterruptoresFotosPlatos";
 
 type Seccion = "platos" | "bebidas" | "vinos" | "cocteles";
 type FiltroEstado = FiltroVisibilidad;
@@ -472,6 +473,8 @@ export default function TabCarta() {
             </div>
 
             <TabsContent value="platos" className="mt-0 space-y-4">
+              {/* ¿Enseña cada web las fotos de los platos? (interruptor global, 11/12/2026). */}
+              <InterruptoresFotosPlatos soloLectura={soloLectura} />
               {renderContenido("platos", <ListaPlatos platos={platosFiltrados} soloLectura={soloLectura} />)}
             </TabsContent>
             <TabsContent value="bebidas" className="mt-0 space-y-4">

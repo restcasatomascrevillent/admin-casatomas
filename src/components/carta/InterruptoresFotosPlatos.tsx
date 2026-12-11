@@ -17,14 +17,32 @@ const WEBS: { web: WebPublica; etiqueta: string }[] = [
  * Si la migración `configuracion_web` aún no está aplicada, los interruptores
  * salen deshabilitados con un aviso discreto (las webs, mientras tanto, siguen
  * enseñando las fotos como siempre).
+ *
+ * Va en Gestor web › Carta › Platos, encima de la lista. Con solo «Ver», se
+ * lee el estado sin interruptor.
  */
-export function InterruptoresFotosPlatos() {
+export function InterruptoresFotosPlatos({ soloLectura = false }: { soloLectura?: boolean }) {
   const baseId = useId();
   const { mostrarFotosPlatos, noDisponible, isLoading, isError, cambiarFotosPlatos } = useConfiguracionWeb();
   const deshabilitado = isLoading || isError || noDisponible || cambiarFotosPlatos.isPending;
 
+  if (soloLectura) {
+    return (
+      <div className="rounded-md border bg-muted/30 px-4 py-3" data-testid="interruptores-fotos-platos">
+        {WEBS.map(({ web, etiqueta }) => (
+          <p key={web} className="flex min-h-11 items-center text-sm">
+            <span>
+              <span className="font-medium">{etiqueta}:</span>{" "}
+              {mostrarFotosPlatos[web] ? "encendidas." : "apagadas (esa web no enseña fotos de platos)."}
+            </span>
+          </p>
+        ))}
+      </div>
+    );
+  }
+
   return (
-    <div className="rounded-md border bg-muted/30 px-4 py-3">
+    <div className="rounded-md border bg-muted/30 px-4 py-3" data-testid="interruptores-fotos-platos">
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
         {WEBS.map(({ web, etiqueta }) => {
           const id = `${baseId}-${web}`;
