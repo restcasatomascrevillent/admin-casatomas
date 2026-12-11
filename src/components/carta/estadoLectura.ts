@@ -22,3 +22,7 @@ export const lineaCartas = (restaurante: boolean | null | undefined, touza: bool
 /** Solo si la foto se ve grande en la carta de la web. */
 export const lineaFotoExpandida = (imagenUrl: string | null | undefined, expanded: boolean | null | undefined) =>
   Boolean(imagenUrl?.trim()) && expanded === true && { texto: "Foto expandida en la carta web" };
+
+/** Solo si la foto existe pero está quitada de la web («Foto en la web» apagado). */
+export const lineaFotoEnWeb = (imagenUrl: string | null | undefined, mostrar: boolean | null | undefined) =>
+  Boolean(imagenUrl?.trim()) && mostrar === false && { texto: "Foto quitada de la web", tono: "apagado" as const };

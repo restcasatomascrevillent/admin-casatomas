@@ -41,8 +41,6 @@ import { camposCopaParker, cambiosCopaParker, copaParkerParaCampos, COPA_PARKER_
 import { PanelParker } from "./parker/PanelParker";
 import { useBusquedaParker } from "./parker/useBusquedaParker";
 import { usePuntuacionesParker } from "./parker/usePuntuacionesParker";
-import { EtiquetaFotoWeb, NotaFotoWeb } from "./EtiquetaFotoWeb";
-import { estadoFotoWebVino } from "./fotoEnWeb";
 
 // Origen obligatorio también al editar (04/11/2026): país, región y categoría
 // con denominación. Un vino de «… — ORIGEN PENDIENTE» no se guarda hasta
@@ -94,9 +92,6 @@ export function EditarVinoModal({ open, onOpenChange, vino }: EditarVinoModalPro
   // Foto ya guardada (URL) o restaurada; la foto nueva la enseña SelectorFotoCarta.
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [removeImage, setRemoveImage] = useState(false);
-  // «Activa en web» solo para la foto guardada: una foto nueva aún no está en la web.
-  const estadoFotoGuardada =
-    vino?.imagen_url && imagePreview === vino.imagen_url ? estadoFotoWebVino(vino) : null;
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   // «Volver a la foto original»: URL a guardar en imagen_url (sin tocar Storage).
   const [urlRestaurada, setUrlRestaurada] = useState<string | null>(null);
@@ -341,7 +336,6 @@ export function EditarVinoModal({ open, onOpenChange, vino }: EditarVinoModalPro
                 />
               ) : imagePreview ? (
                 <div className="relative mx-auto h-56 w-full max-w-xs overflow-hidden rounded-lg border bg-muted">
-                  {estadoFotoGuardada && <EtiquetaFotoWeb estado={estadoFotoGuardada} className="left-2 top-2 text-xs" />}
                   <img src={imagePreview} alt="Foto de la botella" className="h-full w-full object-contain" />
                   <Button
                     type="button"
@@ -363,7 +357,6 @@ export function EditarVinoModal({ open, onOpenChange, vino }: EditarVinoModalPro
                 </div>
               )}
 
-              {!recorte.original && estadoFotoGuardada && <NotaFotoWeb estado={estadoFotoGuardada} />}
               <div className="flex flex-wrap gap-2">
                 <Button type="button" variant="outline" onClick={() => fileInputRef.current?.click()}>
                   Cambiar foto
