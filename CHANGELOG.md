@@ -2,6 +2,13 @@
 
 Publicaciones en producción de admin-casatomas. Cada entrada la escribe `scripts/release.mjs` al preparar la release y recoge solo los cambios incluidos en ella. La numeración 1.x empieza en 1.0.0; las versiones 0.N anteriores están en las Releases de GitHub.
 
+## [1.58.0] - 2026-12-11
+
+Objetivo: Interruptor de fotos de platos visible en Gestor web › Carta › Platos
+
+### Añadido
+- Carta: interruptor «Fotos de platos» en Gestor web › Carta › Platos ([#390](https://github.com/restcasatomascrevillent/admin-casatomas/pull/390))
+
 ## [1.57.0] - 2026-12-11
 
 Objetivo: Reservas: los botones Cerrar comida/cena reflejan los cierres del Calendario y se ve si el cliente eligió menú del día o carta
