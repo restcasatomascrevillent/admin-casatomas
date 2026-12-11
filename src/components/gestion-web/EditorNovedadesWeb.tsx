@@ -68,6 +68,7 @@ import {
   menuNovedadVacio,
   menuPintable,
   parseBotonesNovedad,
+  parseFotoBoton,
   parseMenuNovedad,
   platoEnCarta,
   platoRetiradoDeLaCarta,
@@ -188,6 +189,8 @@ interface FormData {
   plato_id: string | null;
   /** Menú de «Ver menú». Solo se guarda si está ese botón. */
   menu: MenuNovedad;
+  /** Foto de «Ver cartel» (URL pública del bucket). Solo se guarda si está ese botón. */
+  foto_boton_url: string;
 }
 
 interface ResultadoIA {
@@ -234,6 +237,7 @@ const nuevoFormulario = (): FormData => ({
   botones: [],
   plato_id: null,
   menu: menuNovedadVacio(),
+  foto_boton_url: "",
 });
 
 const formularioDesdeNovedad = (n: Novedad): FormData => ({
@@ -266,6 +270,7 @@ const formularioDesdeNovedad = (n: Novedad): FormData => ({
   botones: parseBotonesNovedad(n.botones),
   plato_id: n.plato_id ?? null,
   menu: parseMenuNovedad(n.menu) ?? menuNovedadVacio(),
+  foto_boton_url: parseFotoBoton(n.foto_boton_url) ?? "",
 });
 
 /** Lo que se traduce: si cambia, las traducciones guardadas quedan viejas. */
@@ -333,6 +338,7 @@ const aPreview = (f: FormData | Novedad, id: string, platosPorId: Map<string, Pl
   // L3: «Ver menú» sale con algún plato (Menú) o alguna bebida (Cata). El
   // formulario ya trae el modelo (con la cata y los maridajes); una fila, el jsonb.
   menuConPlatos: menuPintable("campos_tipo" in f ? f.menu : parseMenuNovedad(f.menu) ?? menuNovedadVacio()),
+  conFoto: !!parseFotoBoton(f.foto_boton_url),
 });
 
 const ID_NUEVA = "__nueva__";
@@ -407,10 +413,12 @@ export function EditorNovedadesWeb() {
   const [traduccionesAbiertas, setTraduccionesAbiertas] = useState(false);
   const [nuevaEtiqueta, setNuevaEtiqueta] = useState("");
   /** Botones y plato que tenía la novedad al abrirla (regla 2.4 del payload y aviso de plato retirado). */
-  const [alAbrir, setAlAbrir] = useState<{ botones: TipoBoton[]; platoId: string | null }>({
+  const [alAbrir, setAlAbrir] = useState<{ botones: TipoBoton[]; platoId: string | null; fotoBoton: string }>({
     botones: [],
     platoId: null,
+    fotoBoton: "",
   });
+  const [subiendoFotoBoton, setSubiendoFotoBoton] = useState(false);
   const bloqueBotonesRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLDivElement>(null);
@@ -446,7 +454,12 @@ export function EditorNovedadesWeb() {
   const novedadEditada = editando ? novedades.find((n) => n.id === editingId) : undefined;
 
   const estadoPlato = estadoPlatoEnlazado(formData.plato_id, platosPorId, cartaCargada);
-  const erroresBotones = validarBotonesNovedad({ botones: formData.botones, menu: formData.menu, estadoPlato });
+  const erroresBotones = validarBotonesNovedad({
+    botones: formData.botones,
+    menu: formData.menu,
+    estadoPlato,
+    fotoBoton: formData.foto_boton_url,
+  });
   // «El plato ya no está en la carta»: se desactivó o salió del restaurante, o
   // se borró (la FK dejó `plato_id` a NULL y así llegó al abrir la novedad).
   const platoRetiradoEnFormulario =
@@ -495,7 +508,8 @@ export function EditorNovedadesWeb() {
   const borrarImagenSiHuerfana = async (url: string | null | undefined, excluirId?: string) => {
     const ruta = rutaEnBucket(url);
     if (!ruta) return;
-    const enUso = novedades.some((n) => n.id !== excluirId && n.imagen_url === url);
+    // La misma foto puede ser la de la tarjeta o la de «Ver cartel» de otra novedad.
+    const enUso = novedades.some((n) => n.id !== excluirId && (n.imagen_url === url || n.foto_boton_url === url));
     if (enUso) return;
     try {
       const { error: removeError } = await supabase.storage.from(BUCKET).remove([ruta]);
@@ -512,6 +526,13 @@ export function EditorNovedadesWeb() {
     }
   };
 
+  /** La foto de «Ver cartel» subida en este formulario que no llegó a guardarse. */
+  const descartarFotoBotonSinGuardar = () => {
+    if (formData.foto_boton_url && formData.foto_boton_url !== alAbrir.fotoBoton) {
+      void borrarImagenSiHuerfana(formData.foto_boton_url);
+    }
+  };
+
   const cargarEnFormulario = (novedad: Novedad | null) => {
     const datos = novedad ? formularioDesdeNovedad(novedad) : nuevoFormulario();
     setEditingId(novedad?.id ?? null);
@@ -522,7 +543,7 @@ export function EditorNovedadesWeb() {
     setTraduccionManual(false);
     setImagenOriginal(datos.imagen_url);
     setNuevaEtiqueta("");
-    setAlAbrir({ botones: datos.botones, platoId: datos.plato_id });
+    setAlAbrir({ botones: datos.botones, platoId: datos.plato_id, fotoBoton: datos.foto_boton_url });
   };
 
   /** Ejecuta `accion` y, si hay cambios sin guardar, pregunta antes. */
@@ -538,6 +559,7 @@ export function EditorNovedadesWeb() {
     if (novedad.id === editingId) return;
     conConfirmacion(() => {
       descartarSubidaSinGuardar();
+      descartarFotoBotonSinGuardar();
       cargarEnFormulario(novedad);
       setPestanaForm("contenido");
       formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -612,6 +634,7 @@ export function EditorNovedadesWeb() {
     try {
       await eliminarNovedad.mutateAsync(deleteTarget.id);
       await borrarImagenSiHuerfana(deleteTarget.imagen_url, deleteTarget.id);
+      await borrarImagenSiHuerfana(deleteTarget.foto_boton_url, deleteTarget.id);
       toast.success(`«${deleteTarget.titulo}» eliminada`);
       if (deleteTarget.id === editingId) cargarEnFormulario(null);
       setDeleteTarget(null);
@@ -655,6 +678,39 @@ export function EditorNovedadesWeb() {
     } finally {
       setUploading(false);
     }
+  };
+
+  // --- Foto de «Ver cartel» ---------------------------------------------------
+  // Se sube tal cual (sin recortar ni encuadrar): la web la enseña entera.
+  const subirFotoBoton = async (file: File) => {
+    const validacion = await validarFoto(file);
+    if (!validacion.ok) {
+      toast.error(validacion.mensaje, { duration: 9000 });
+      return;
+    }
+    setSubiendoFotoBoton(true);
+    try {
+      const fileExt = EXTENSION_IMAGEN[validacion.tipo];
+      const filePath = `novedades/cartel-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${fileExt}`;
+      const { error: uploadError } = await supabase.storage.from(BUCKET).upload(filePath, file, {
+        contentType: validacion.tipo,
+      });
+      if (uploadError) throw uploadError;
+      const { data } = supabase.storage.from(BUCKET).getPublicUrl(filePath);
+      descartarFotoBotonSinGuardar();
+      setFormData((prev) => ({ ...prev, foto_boton_url: data.publicUrl }));
+      toast.success("Foto subida. Guarda la novedad para que salga en la web.");
+    } catch (error) {
+      console.error("Error subiendo la foto de «Ver cartel»:", error);
+      toast.error(mensajeErrorStorage(error) ?? "No se pudo subir la foto.", { duration: 9000 });
+    } finally {
+      setSubiendoFotoBoton(false);
+    }
+  };
+
+  const quitarFotoBoton = () => {
+    descartarFotoBotonSinGuardar();
+    setFormData((prev) => ({ ...prev, foto_boton_url: "" }));
   };
 
   const quitarImagen = () => {
@@ -825,6 +881,8 @@ export function EditorNovedadesWeb() {
         botones: datos.botones,
         platoId: datos.plato_id,
         menu: menuTraducido?.menu ?? datos.menu,
+        fotoBoton: datos.foto_boton_url,
+        fotoBotonAlAbrir: alAbrir.fotoBoton,
       }),
     };
 
@@ -853,6 +911,10 @@ export function EditorNovedadesWeb() {
         await actualizarNovedad.mutateAsync({ id: editingId, ...payload });
         if (imagenOriginal && imagenOriginal !== payload.imagen_url) {
           await borrarImagenSiHuerfana(imagenOriginal, editingId);
+        }
+        // La foto de «Ver cartel» que se ha cambiado o quitado.
+        if (alAbrir.fotoBoton && "foto_boton_url" in payload && alAbrir.fotoBoton !== payload.foto_boton_url) {
+          await borrarImagenSiHuerfana(alAbrir.fotoBoton, editingId);
         }
       } else {
         // Las nuevas salen las primeras (orden menor que el de todas las demás).
@@ -1202,6 +1264,7 @@ export function EditorNovedadesWeb() {
                     className="h-11 text-muted-foreground shrink-0"
                     onClick={() => conConfirmacion(() => {
                       descartarSubidaSinGuardar();
+                      descartarFotoBotonSinGuardar();
                       cargarEnFormulario(null);
                     })}
                   >
@@ -1544,6 +1607,10 @@ export function EditorNovedadesWeb() {
                   onReintentarPlatos={() => queryClient.invalidateQueries({ queryKey: ["platos-para-menu"] })}
                   platoRetirado={platoRetiradoEnFormulario}
                   errores={erroresBotones}
+                  fotoBoton={formData.foto_boton_url || null}
+                  subiendoFoto={subiendoFotoBoton}
+                  onSubirFoto={subirFotoBoton}
+                  onQuitarFoto={quitarFotoBoton}
                 />
               </div>
 
@@ -1680,6 +1747,7 @@ export function EditorNovedadesWeb() {
                     variant="ghost"
                     onClick={() => conConfirmacion(() => {
                       descartarSubidaSinGuardar();
+                      descartarFotoBotonSinGuardar();
                       cargarEnFormulario(null);
                     })}
                     disabled={isSaving}
