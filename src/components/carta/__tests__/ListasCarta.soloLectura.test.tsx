@@ -14,6 +14,8 @@ import type { Plato } from "@/hooks/usePlatos";
 
 const mutacion = () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false });
 // Precio de compra de los vinos (25/11/2026): lo lee con react-query; aquí, ninguno.
+// Etiqueta «Activa en web» de la foto (11/12/2026): lee el interruptor global de fotos con react-query.
+vi.mock("@/hooks/useConfiguracionWeb", () => ({ useConfiguracionWeb: () => ({ mostrarFotosPlatos: { casa_tomas: true, touza: true } }) }));
 vi.mock("@/components/carta/usePreciosCompraVinos", () => ({ usePreciosCompraVinos: () => new Map() }));
 // Puntuaciones Parker con fuente (08/11/2026): la lista las lee con react-query; aquí, ninguna.
 vi.mock("@/components/carta/parker/usePuntuacionesParker", () => ({
