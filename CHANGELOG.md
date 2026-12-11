@@ -2,6 +2,13 @@
 
 Publicaciones en producción de admin-casatomas. Cada entrada la escribe `scripts/release.mjs` al preparar la release y recoge solo los cambios incluidos en ella. La numeración 1.x empieza en 1.0.0; las versiones 0.N anteriores están en las Releases de GitHub.
 
+## [1.59.0] - 2026-12-11
+
+Objetivo: Etiqueta «Activa en web» sobre la foto de platos y vinos
+
+### Añadido
+- Carta: etiqueta «Activa en web» sobre la foto de platos y vinos ([#392](https://github.com/restcasatomascrevillent/admin-casatomas/pull/392))
+
 ## [1.58.0] - 2026-12-11
 
 Objetivo: Interruptor de fotos de platos visible en Gestor web › Carta › Platos

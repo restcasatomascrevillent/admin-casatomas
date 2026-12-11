@@ -157,7 +157,17 @@ afterAll(() => {
   vi.unstubAllGlobals();
 });
 
+// Las reservas de prueba son del 10/12/2026: con la fecha real, desde el 11/12 salían como «reserva_pasada» y la
+// suite se ponía en rojo sola. Se fija el reloj (solo Date) unos días antes: aquí, para las tablas de casos que se
+// calculan al cargar el fichero, y en cada prueba (afterEach lo devuelve al real).
+function congelarReloj() {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-01T10:00:00.000Z"));
+}
+congelarReloj();
+
 beforeEach(() => {
+  congelarReloj();
   resend = [];
   respuestasResend = [];
   sembrar();
