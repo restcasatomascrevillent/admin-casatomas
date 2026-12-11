@@ -53,6 +53,7 @@ vi.mock("@/components/carta/EncuestaVinoFavorito", () => ({ EncuestaVinoFavorito
 
 // Con «Editar» en la carta (lo de solo «Ver» está en TabCarta.permisos.test.tsx).
 vi.mock("@/hooks/useUserRole", () => ({ useCanAccessSection: () => ({ canAccess: true, loading: false }) }));
+vi.mock("@/components/carta/InterruptoresFotosPlatos", () => ({ InterruptoresFotosPlatos: () => null }));
 
 import TabCarta from "../tabs/TabCarta";
 

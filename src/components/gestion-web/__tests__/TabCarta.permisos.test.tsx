@@ -29,6 +29,8 @@ vi.mock("@/hooks/useConfiguracionWeb", () => ({
     isLoading: false,
     isError: false,
     cambiarCartaBebidas: { mutate: (mostrar: boolean) => h.mutaciones.push(`cartaBebidas:${mostrar}`), isPending: false },
+    mostrarFotosPlatos: { casa_tomas: true, touza: true },
+    cambiarFotosPlatos: { mutate: () => undefined, isPending: false },
   }),
 }));
 

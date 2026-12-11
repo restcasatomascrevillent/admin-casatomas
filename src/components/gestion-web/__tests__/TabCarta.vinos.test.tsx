@@ -61,6 +61,7 @@ vi.mock("@/components/carta/BotonVinoDesdeFoto", () => ({
 vi.mock("@/components/carta/EncuestaVinoFavorito", () => ({ EncuestaVinoFavorito: () => null }));
 // Interruptor «Carta de bebidas en la web» (11/11/2026): aquí solo importa la barra de botones.
 vi.mock("@/components/carta/InterruptorCartaBebidas", () => ({ InterruptorCartaBebidas: () => null }));
+vi.mock("@/components/carta/InterruptoresFotosPlatos", () => ({ InterruptoresFotosPlatos: () => null }));
 
 // Con «Editar» en la carta (lo de solo «Ver» está en TabCarta.permisos.test.tsx).
 vi.mock("@/hooks/useUserRole", () => ({ useCanAccessSection: () => ({ canAccess: true, loading: false }) }));
