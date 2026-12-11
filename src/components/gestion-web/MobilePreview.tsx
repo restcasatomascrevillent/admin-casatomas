@@ -34,6 +34,8 @@ export interface NovedadPreview {
   botones?: TipoBoton[];
   /** El plato de «Échale un vistazo» está en la carta (si no, la web oculta el botón). */
   platoEnCarta?: boolean;
+  /** «Ver cartel» tiene su foto (si no, la web oculta el botón). */
+  conFoto?: boolean;
   /**
    * «Ver menú» tiene qué enseñar (`menuPintable`): un Menú con algún plato o
    * una Cata con alguna bebida. Si no, la web oculta el botón.
@@ -82,6 +84,7 @@ const ICONOS_BOTON: Record<TipoBoton, React.ComponentType<{ className?: string }
   llamar: Phone,
   ver_menu: BookOpen,
   ver_plato: Eye,
+  ver_foto: ImageIcon,
 };
 
 // Mismos iconos (y mismo icono por defecto: estrella) que la web pública.
@@ -180,6 +183,7 @@ export function MobilePreview({ novedades, idResaltado, ajustarAlto = false }: M
                   const botonesVisibles = botonesVisiblesEnWeb(botones, {
                     platoEnCarta: !!novedad.platoEnCarta,
                     menuConPlatos: !!novedad.menuConPlatos,
+                    conFoto: !!novedad.conFoto,
                   });
                   const botonesOcultos = botones.filter((b) => !botonesVisibles.includes(b));
                   return (

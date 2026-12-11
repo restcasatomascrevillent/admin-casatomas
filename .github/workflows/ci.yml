@@ -83,6 +83,9 @@ jobs:
       - name: Botones y menú de las novedades (PGlite)
         if: env.COMPLETA == 'true'
         run: npm run test:novedades:db
+      - name: Botón «Ver cartel» de las novedades (PGlite)
+        if: env.COMPLETA == 'true'
+        run: npm run test:novedades-foto:db
       - name: Mínimo privilegio y RLS de tablas núcleo (PGlite)
         if: env.COMPLETA == 'true'
         run: npm run test:minimo-privilegio:db
