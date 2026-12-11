@@ -2,6 +2,16 @@
 
 Publicaciones en producción de admin-casatomas. Cada entrada la escribe `scripts/release.mjs` al preparar la release y recoge solo los cambios incluidos en ella. La numeración 1.x empieza en 1.0.0; las versiones 0.N anteriores están en las Releases de GitHub.
 
+## [1.57.0] - 2026-12-11
+
+Objetivo: Reservas: los botones Cerrar comida/cena reflejan los cierres del Calendario y se ve si el cliente eligió menú del día o carta
+
+### Añadido
+- Reservas: mostrar si eligió menú del día o carta ([#387](https://github.com/restcasatomascrevillent/admin-casatomas/pull/387))
+
+### Cambiado
+- Reservas: «Cerrar comida/cena» refleja los cierres del Calendario ([#386](https://github.com/restcasatomascrevillent/admin-casatomas/pull/386))
+
 ## [1.56.0] - 2026-12-10
 
 Objetivo: Gestor Gasto: subconceptos en los recibos y desglose de la IA en el pago mensual
