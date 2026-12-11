@@ -7,6 +7,7 @@ import type { NotificacionDashboard } from "@/hooks/useNotificacionesDashboard";
 import { agruparPorDia, EVENTO_ABRIR_AVISOS, horaAviso, PARAM_ABRIR_AVISOS, reservaDeAviso, rutaDeAviso, SECCIONES_AVISOS, TIPO_ICON, type SeccionAvisos } from "@/lib/avisos";
 import { cn } from "@/lib/utils";
 import { EstadoReservaAviso, useReservasAvisos } from "@/hooks/useEstadosReservasAvisos";
+import { InsigniaMenuDelDia } from "@/components/reservas/InterruptoresServiciosOnline";
 import { useAccionesServicioReserva } from "@/hooks/useAccionesServicioReserva";
 import { useCanAccessSection } from "@/hooks/useUserRole";
 import { useSearchParams } from "react-router-dom";
@@ -328,6 +329,8 @@ function ModalAvisos({
                             <p className={cn("flex flex-wrap items-center gap-1.5 text-sm [overflow-wrap:anywhere]", !n.leida && "font-medium")}>
                               {n.titulo}
                               <EstadoReservaAviso aviso={n} estados={estados} />
+                              {/* «Menú del día» o «Carta», lo que eligió el cliente (10/12/2026, petición del dueño). */}
+                              {esReservas && reserva && <InsigniaMenuDelDia reserva={reserva} className="py-0 leading-5" />}
                             </p>
                             {n.mensaje && <p className="mt-0.5 text-xs text-muted-foreground [overflow-wrap:anywhere]">{n.mensaje}</p>}
                             <p className="mt-1 text-xs text-muted-foreground">
