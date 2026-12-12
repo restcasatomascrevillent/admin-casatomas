@@ -21,7 +21,7 @@ import { crearWorkerRecorteDedicado, mascaraModelo, recorteNavegadorDisponible, 
 import { crearMutex, numeroWorkersRecorte, procesarEnPool } from "./paralelo";
 import { LADO_MODELO } from "../recorte/mascaraRecorte";
 import { refinarMascara } from "../recorte/refinarMascara";
-import { componerPlatoEnLienzo, FONDO_ACTIVO, PLATO_ALTO, PLATO_ANCHO, TEMAS, type CrearLienzo, type NombreTema } from "../composicionCarta";
+import { componerPlatoEnLienzo, FONDO_PLATO, PLATO_ALTO, PLATO_ANCHO, TEMAS, type CrearLienzo, type NombreTema } from "../composicionCarta";
 import { codificarConWebCodecs } from "./codificarWebCodecs";
 import {
   ALFA_CAJA,
@@ -302,7 +302,7 @@ function aBlob(c: HTMLCanvasElement, tipo: string, calidad?: number): Promise<Bl
 const dormir = (ms: number) => new Promise((r) => setTimeout(r, Math.max(0, ms)));
 
 /** Vídeo (archivo de la cámara o galería) → vídeo del plato sin fondo con el tema elegido. */
-export async function procesarVideoPlato(archivo: Blob, { tema = FONDO_ACTIVO, onProgreso, signal }: OpcionesVideoPlato = {}): Promise<ResultadoVideoPlato> {
+export async function procesarVideoPlato(archivo: Blob, { tema = FONDO_PLATO, onProgreso, signal }: OpcionesVideoPlato = {}): Promise<ResultadoVideoPlato> {
   const disp = videoPlatoDisponible();
   if ("motivo" in disp) throw new Error(disp.motivo);
   const { formato } = disp;
@@ -415,7 +415,7 @@ export async function procesarVideoPlato(archivo: Blob, { tema = FONDO_ACTIVO, o
     const tmpL = lienzo(L, L);
     const tmpG = lienzo(W, H);
     tmpG.ctx.imageSmoothingQuality = "high";
-    const temaFondo = TEMAS[tema] ?? TEMAS[FONDO_ACTIVO];
+    const temaFondo = TEMAS[tema] ?? TEMAS[FONDO_PLATO];
     const fotogramas: Blob[] = [];
     const reutil = lienzosReutilizables();
     const tB = performance.now();
