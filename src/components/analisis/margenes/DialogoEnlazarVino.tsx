@@ -3,6 +3,8 @@
 // vinos_coste_candidatos: pg_trgm) con su última compra; se confirma uno, se cambia
 // o se quita el enlace. Guardar es margenes_guardar_vino (origen «manual»), que
 // exige «Editar» en Facturas: sin ese permiso el diálogo es solo de lectura.
+// Los enlaces que se ponen solos al llegar un vino en las facturas (20261229100000) salen como
+// «estimado» con su nota y se pueden confirmar; quitarlos o cambiarlos impide que vuelvan solos.
 import { useState } from "react";
 import { AlertTriangle, Loader2, Search } from "lucide-react";
 import { toast } from "sonner";
@@ -72,7 +74,13 @@ export function DialogoEnlazarVino({ vino, hoy, puedeEditar, onCerrar }: { vino:
       { vinoId: vino.id, productoId },
       {
         onSuccess: () => {
-          toast.success(productoId === null ? "Enlace quitado" : "Vino enlazado con su producto de compra");
+          toast.success(
+            productoId === null
+              ? "Enlace quitado: no se volverá a enlazar solo con ese producto"
+              : productoId === vino.productoId
+                ? "Enlace confirmado"
+                : "Vino enlazado con su producto de compra",
+          );
           cerrar();
         },
         onError: (e) => toast.error(e.message),
@@ -99,11 +107,19 @@ export function DialogoEnlazarVino({ vino, hoy, puedeEditar, onCerrar }: { vino:
                   <p className="min-w-0 flex-1 break-words">
                     Enlazado a <strong>{vino.producto}</strong>
                     <span className="block text-xs text-muted-foreground">{vino.origen === "manual" ? "Puesto a mano" : "Enlace estimado (sin confirmar)"}</span>
+                    {vino.origen !== "manual" && vino.nota && <span className="block text-xs text-muted-foreground">{vino.nota}</span>}
                   </p>
                   {puedeEditar && (
-                    <Button variant="ghost" size="sm" className="min-h-10 shrink-0 pointer-coarse:min-h-11" disabled={guardar.isPending} onClick={() => enlazar(null)}>
-                      Quitar enlace
-                    </Button>
+                    <span className="flex shrink-0 flex-col gap-1">
+                      {vino.origen !== "manual" && (
+                        <Button variant="outline" size="sm" className="min-h-10 pointer-coarse:min-h-11" disabled={guardar.isPending} onClick={() => enlazar(vino.productoId)}>
+                          Confirmar
+                        </Button>
+                      )}
+                      <Button variant="ghost" size="sm" className="min-h-10 pointer-coarse:min-h-11" disabled={guardar.isPending} onClick={() => enlazar(null)}>
+                        Quitar enlace
+                      </Button>
+                    </span>
                   )}
                 </div>
               )}

@@ -38,7 +38,7 @@ const DATOS = normalizarCosteVinos({
       origen: "manual", litros: 0.75, litros_producto: 0.75, coste_factura: 15.2, coste_efectivo: 15.2, botellas_pagadas: 60, botellas_sin_cargo: 0,
       importe_pagado: 912, facturas: 1, factura: factura(12, "Distribuciones Guillén"), multiplicador: 2.54, margen: 23.44, margen_pct: 60.7, estado: "bien", avisos: [] },
     { id: "seque", nombre: "El Sequé 2022", categoria: "TINTOS — ALICANTE", precio: 37, venta: 33.6364, producto_id: 1, producto: "El Sequé 75 cl",
-      origen: "estimado", litros: 0.75, litros_producto: 0.75, coste_factura: 19.3, coste_efectivo: 16.0833, botellas_pagadas: 30, botellas_sin_cargo: 6,
+      origen: "estimado", nota: "Enlazado solo al llegar en las facturas (compra del 30/06/2026).", litros: 0.75, litros_producto: 0.75, coste_factura: 19.3, coste_efectivo: 16.0833, botellas_pagadas: 30, botellas_sin_cargo: 6,
       importe_pagado: 579, facturas: 1, factura: factura(11, "VINOS DEL MUNDO"), multiplicador: 2.09, margen: 17.55, margen_pct: 52.2, estado: "bajo",
       avisos: [], precio_sugerido: 41, copeo: true, precio_copa: 7,
       copa: { venta: 6.3636, coste: 2.6806, multiplicador: 2.37, margen: 3.68, margen_pct: 57.9 } },
@@ -174,6 +174,22 @@ describe("CosteCartaVinos", () => {
     expect(dialogo.getByText("Viña Ardanza Reserva 75 cl")).toBeInTheDocument();
     fireEvent.click(dialogo.getByRole("button", { name: "Quitar enlace" }));
     expect(guardarVino.mutate).toHaveBeenCalledWith({ vinoId: "ardanza", productoId: null }, expect.anything());
+  });
+
+  it("un enlace puesto solo dice de dónde sale y se puede confirmar", () => {
+    pintar();
+    fireEvent.click(screen.getByRole("button", { name: "Cambiar el enlace de El Sequé 2022" }));
+    const dialogo = within(screen.getByRole("dialog"));
+    expect(dialogo.getByText("Enlace estimado (sin confirmar)")).toBeInTheDocument();
+    expect(dialogo.getByText("Enlazado solo al llegar en las facturas (compra del 30/06/2026).")).toBeInTheDocument();
+    fireEvent.click(dialogo.getByRole("button", { name: "Confirmar" }));
+    expect(guardarVino.mutate).toHaveBeenCalledWith({ vinoId: "seque", productoId: 1 }, expect.anything());
+  });
+
+  it("un enlace puesto a mano no se confirma otra vez", () => {
+    pintar();
+    fireEvent.click(screen.getByRole("button", { name: "Cambiar el enlace de Viña Ardanza" }));
+    expect(within(screen.getByRole("dialog")).queryByRole("button", { name: "Confirmar" })).not.toBeInTheDocument();
   });
 
   it("sin permiso de edición no deja enlazar ni quitar", () => {
