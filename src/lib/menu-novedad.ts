@@ -25,6 +25,13 @@
 // (maridaje) o ser una cata (lista ordenada de bebidas). Sin maridaje ni cata
 // se sigue escribiendo la v1 de siempre (ADR-6), así que la web y el panel que
 // ya están en producción no notan nada con los menús normales.
+//
+// Botón «Ver cartel» (11/12/2026): `ver_foto` abre en grande una imagen propia
+// del botón, guardada en `novedades.foto_boton_url` (migración
+// *_novedades_boton_foto.sql). Pensado para carteles altos (un menú de
+// Nochevieja): la web la enseña en un visor del tamaño de la foto. Como
+// `plato_id`, la clave `foto_boton_url` solo viaja si la novedad tiene o tenía
+// ese botón, para seguir guardando contra una BBDD sin esa columna.
 // ---------------------------------------------------------------------------
 
 import { moverEnLista } from "@/lib/mover-en-lista";
@@ -45,7 +52,7 @@ import {
 // Botones
 // ---------------------------------------------------------------------------
 
-export const TIPOS_BOTON = ["llamar", "ver_menu", "ver_plato"] as const;
+export const TIPOS_BOTON = ["llamar", "ver_menu", "ver_plato", "ver_foto"] as const;
 export type TipoBoton = (typeof TIPOS_BOTON)[number];
 
 export const MAX_BOTONES = 2;
@@ -55,13 +62,14 @@ export const ETIQUETA_BOTON: Record<TipoBoton, string> = {
   llamar: "Llamar",
   ver_menu: "Ver menú",
   ver_plato: "Échale un vistazo",
+  ver_foto: "Ver cartel",
 };
 
 /** Rótulos por idioma para la vista previa del móvil. */
 export const ETIQUETA_BOTON_IDIOMA: Record<"es" | "en" | "fr", Record<TipoBoton, string>> = {
   es: ETIQUETA_BOTON,
-  en: { llamar: "Call", ver_menu: "View menu", ver_plato: "Take a look" },
-  fr: { llamar: "Appeler", ver_menu: "Voir le menu", ver_plato: "Jetez un œil" },
+  en: { llamar: "Call", ver_menu: "View menu", ver_plato: "Take a look", ver_foto: "View poster" },
+  fr: { llamar: "Appeler", ver_menu: "Voir le menu", ver_plato: "Jetez un œil", ver_foto: "Voir l'affiche" },
 };
 
 export const esTipoBoton = (valor: unknown): valor is TipoBoton =>
@@ -84,16 +92,37 @@ export function parseBotonesNovedad(valor: unknown): TipoBoton[] {
 
 /**
  * Los botones que de verdad pintaría la web: «Échale un vistazo» solo con el
- * plato en la carta y «Ver menú» solo si el menú es pintable (`menuPintable`: algún
- * plato o, en una cata, alguna bebida).
+ * plato en la carta, «Ver menú» solo si el menú es pintable (`menuPintable`: algún
+ * plato o, en una cata, alguna bebida) y «Ver cartel» solo con su foto.
  */
 export function botonesVisiblesEnWeb(
   botones: readonly TipoBoton[],
-  { platoEnCarta, menuConPlatos }: { platoEnCarta: boolean; menuConPlatos: boolean },
+  {
+    platoEnCarta,
+    menuConPlatos,
+    conFoto = false,
+  }: { platoEnCarta: boolean; menuConPlatos: boolean; conFoto?: boolean },
 ): TipoBoton[] {
   return botones
-    .filter((tipo) => (tipo === "ver_plato" ? platoEnCarta : tipo === "ver_menu" ? menuConPlatos : true))
+    .filter((tipo) =>
+      tipo === "ver_plato" ? platoEnCarta : tipo === "ver_menu" ? menuConPlatos : tipo === "ver_foto" ? conFoto : true,
+    )
     .slice(0, MAX_BOTONES);
+}
+
+// ---------------------------------------------------------------------------
+// Foto del botón «Ver cartel»
+// ---------------------------------------------------------------------------
+
+/** Lo mismo que exige el CHECK `novedades_ver_foto_con_foto`: https y no más de 1000 caracteres. */
+export const MAX_LONGITUD_FOTO_BOTON = 1000;
+
+/** `novedades.foto_boton_url` → URL usable o null (columna ausente, vacía o rara). */
+export function parseFotoBoton(valor: unknown): string | null {
+  if (typeof valor !== "string") return null;
+  const url = valor.trim();
+  if (!url.startsWith("https://") || url.length > MAX_LONGITUD_FOTO_BOTON) return null;
+  return url;
 }
 
 // ---------------------------------------------------------------------------
@@ -877,7 +906,8 @@ export type CodigoErrorBotones =
   | "seccion_sin_nombre"
   | "titulo_largo"
   | "plato_sin_enlazar"
-  | "plato_fuera_de_carta";
+  | "plato_fuera_de_carta"
+  | "foto_sin_subir";
 
 export interface ErrorBotones {
   codigo: CodigoErrorBotones;
@@ -890,10 +920,12 @@ export interface BotonesParaValidar {
   menu: MenuNovedad;
   /** De `estadoPlatoEnlazado`. Con `desconocido` no se juzga el plato. */
   estadoPlato: EstadoPlatoEnlazado;
+  /** Foto de «Ver cartel» (`foto_boton_url`). Opcional para no tocar las llamadas de antes. */
+  fotoBoton?: string | null;
 }
 
 /** Por qué no se puede guardar. Lista vacía = se puede. */
-export function validarBotonesNovedad({ botones, menu, estadoPlato }: BotonesParaValidar): ErrorBotones[] {
+export function validarBotonesNovedad({ botones, menu, estadoPlato, fotoBoton = null }: BotonesParaValidar): ErrorBotones[] {
   const errores: ErrorBotones[] = [];
 
   if (botones.length > MAX_BOTONES) {
@@ -963,6 +995,13 @@ export function validarBotonesNovedad({ botones, menu, estadoPlato }: BotonesPar
     }
   }
 
+  if (botones.includes("ver_foto") && !parseFotoBoton(fotoBoton)) {
+    errores.push({
+      codigo: "foto_sin_subir",
+      mensaje: "«Ver cartel» necesita una foto: súbela o quita el botón.",
+    });
+  }
+
   return errores;
 }
 
@@ -974,6 +1013,7 @@ export interface CamposBotonesNovedad {
   botones: TipoBoton[];
   menu: Json | null;
   plato_id: string | null;
+  foto_boton_url: string | null;
 }
 
 /**
@@ -987,18 +1027,31 @@ export function camposBotonesPayload({
   botones,
   platoId,
   menu,
+  fotoBoton = null,
+  fotoBotonAlAbrir = null,
 }: {
   botonesAlAbrir: readonly TipoBoton[];
   botones: readonly TipoBoton[];
   platoId: string | null;
   menu: MenuNovedad;
+  /** Foto de «Ver cartel» en el formulario y la que tenía al abrirla. */
+  fotoBoton?: string | null;
+  fotoBotonAlAbrir?: string | null;
 }): Partial<CamposBotonesNovedad> {
   if (botones.length === 0 && botonesAlAbrir.length === 0) return {};
-  return {
+  const campos: Partial<CamposBotonesNovedad> = {
     botones: [...botones],
     menu: botones.includes("ver_menu") ? serializarMenuNovedad(menu) : null,
     plato_id: botones.includes("ver_plato") ? platoId : null,
   };
+  // `foto_boton_url` solo viaja si hace falta (la novedad tiene o tenía «Ver
+  // cartel» o una foto guardada): así una novedad con otros botones se sigue
+  // guardando contra una BBDD a la que aún no ha llegado la columna.
+  const conFoto = botones.includes("ver_foto");
+  if (conFoto || botonesAlAbrir.includes("ver_foto") || fotoBotonAlAbrir) {
+    campos.foto_boton_url = conFoto ? parseFotoBoton(fotoBoton) : null;
+  }
+  return campos;
 }
 
 /**
@@ -1007,7 +1060,7 @@ export function camposBotonesPayload({
  * schema cache»).
  */
 export const esErrorSinColumnasBotones = (mensaje: string): boolean =>
-  /'(botones|menu)' column|column "?(botones|menu)"?/i.test(mensaje);
+  /'(botones|menu|foto_boton_url)' column|column "?(botones|menu|foto_boton_url)"?/i.test(mensaje);
 
 // ---------------------------------------------------------------------------
 // Traducción del menú

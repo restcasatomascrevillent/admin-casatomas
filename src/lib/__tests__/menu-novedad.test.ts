@@ -22,6 +22,7 @@ import {
   menuNovedadVacio,
   menuTieneComida,
   parseBotonesNovedad,
+  parseFotoBoton,
   parseMenuNovedad,
   platoEnCarta,
   platoRetiradoDeLaCarta,
@@ -473,5 +474,56 @@ describe("traduccionesDesdeCarta", () => {
       en: { nombre: "Octopus", descripcion: null },
     });
     expect(traduccionesDesdeCarta({})).toBeUndefined();
+  });
+});
+
+describe("botón «Ver cartel» (ver_foto)", () => {
+  const FOTO = "https://x.supabase.co/storage/v1/object/public/novedades/novedades/cartel-1.png";
+  const menu = conComida({ primero: [itemLibre("Sopa")] });
+
+  it("parseFotoBoton solo acepta URL https razonables", () => {
+    expect(parseFotoBoton(FOTO)).toBe(FOTO);
+    expect(parseFotoBoton(`  ${FOTO}  `)).toBe(FOTO);
+    expect(parseFotoBoton("http://x/a.png")).toBeNull();
+    expect(parseFotoBoton("")).toBeNull();
+    expect(parseFotoBoton(null)).toBeNull();
+    expect(parseFotoBoton(`https://x/${"a".repeat(1000)}`)).toBeNull();
+  });
+
+  it("es un tipo de botón válido y se lee de la BBDD", () => {
+    expect(parseBotonesNovedad(["ver_foto", "llamar"])).toEqual(["ver_foto", "llamar"]);
+  });
+
+  it("sin foto no se puede guardar; con foto sí", () => {
+    const sinFoto = validarBotonesNovedad({ botones: ["ver_foto"], menu, estadoPlato: "sin_plato" });
+    expect(sinFoto.map((e) => e.codigo)).toEqual(["foto_sin_subir"]);
+    expect(validarBotonesNovedad({ botones: ["ver_foto"], menu, estadoPlato: "sin_plato", fotoBoton: FOTO })).toEqual([]);
+  });
+
+  it("la web solo lo pinta con foto", () => {
+    expect(botonesVisiblesEnWeb(["ver_foto"], { platoEnCarta: false, menuConPlatos: false })).toEqual([]);
+    expect(botonesVisiblesEnWeb(["ver_foto"], { platoEnCarta: false, menuConPlatos: false, conFoto: true })).toEqual([
+      "ver_foto",
+    ]);
+  });
+
+  it("foto_boton_url solo viaja si la novedad tiene o tenía el botón", () => {
+    expect(camposBotonesPayload({ botonesAlAbrir: [], botones: ["llamar"], platoId: null, menu, fotoBoton: FOTO })).not.toHaveProperty(
+      "foto_boton_url",
+    );
+    expect(camposBotonesPayload({ botonesAlAbrir: [], botones: ["ver_foto"], platoId: null, menu, fotoBoton: FOTO })).toEqual({
+      botones: ["ver_foto"],
+      menu: null,
+      plato_id: null,
+      foto_boton_url: FOTO,
+    });
+    // Se quita el botón: la foto se borra en la BBDD.
+    expect(
+      camposBotonesPayload({ botonesAlAbrir: ["ver_foto"], botones: ["llamar"], platoId: null, menu, fotoBoton: FOTO }),
+    ).toMatchObject({ foto_boton_url: null });
+  });
+
+  it("detecta una BBDD sin la columna", () => {
+    expect(esErrorSinColumnasBotones("Could not find the 'foto_boton_url' column of 'novedades' in the schema cache")).toBe(true);
   });
 });

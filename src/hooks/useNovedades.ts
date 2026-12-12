@@ -42,6 +42,8 @@ export interface Novedad {
    */
   botones?: Json;
   menu?: Json | null;
+  /** Foto de «Ver cartel» (migración *_novedades_boton_foto.sql); puede faltar igual que botones. */
+  foto_boton_url?: string | null;
   created_at: string;
   updated_at: string;
   created_by: string | null;
@@ -80,6 +82,7 @@ export interface NuevaNovedad {
   /** Solo si la novedad tiene botones o los tenía (regla 2.4: `camposBotonesPayload`). */
   botones?: TipoBoton[];
   menu?: Json | null;
+  foto_boton_url?: string | null;
 }
 
 export function useNovedades() {
