@@ -4,7 +4,7 @@
 // (Nombre *_test.ts a propósito: vitest no lo recoge; Deno sí.)
 import { assert, assertEquals, assertRejects } from "https://deno.land/std@0.168.0/testing/asserts.ts";
 import { generarJson, generarTexto, type DependenciasIa, separarSistema } from "../cliente.ts";
-import { claveAnthropic, MODELO_CLAUDE, proveedorDeFuncion, sufijoEnv, variableProveedor } from "../config.ts";
+import { claveAnthropic, MODELO_CLAUDE, procesoDeFuncion, proveedorDeFuncion, sufijoEnv, variableClaveAnthropic, variableProveedor } from "../config.ts";
 import { esquemaParaClaude, formatoClaude, listaDeTextos, objeto, texto, textoONulo } from "../esquema.ts";
 import { AcumuladorUso, registrarUso } from "../../registrar-uso-ia.ts";
 import { ESQUEMA_NOVEDAD, ESQUEMA_PLATO } from "../../../traducir-contenido/prompts.ts";
@@ -69,7 +69,8 @@ function montar(vars: Record<string, string>, respuestas: Array<{ status: number
   return { deps, peticiones, registrados, avisos, openai, openaiLlamadas: () => llamadasOpenAI };
 }
 
-const ACTIVO = { IA_PROVEEDOR_TRADUCIR_CONTENIDO: "anthropic", ANTHROPIC_API_KEY_TRADUCIR_CONTENIDO: "sk-ant-propia", ANTHROPIC_API_KEY: "sk-ant-general" };
+// traducir-contenido es del proceso «otros»: usa la clave general aunque exista la del OCR.
+const ACTIVO = { IA_PROVEEDOR_TRADUCIR_CONTENIDO: "anthropic", ANTHROPIC_API_KEY: "sk-ant-propia", ANTHROPIC_API_KEY_OCR: "sk-ant-ocr" };
 const ESQUEMA = objeto({ en: texto(), fr: texto() });
 
 function pedirJson(m: ReturnType<typeof montar>) {
@@ -94,9 +95,31 @@ Deno.test("config: nombre de las variables por función", () => {
   assertEquals(proveedorDeFuncion("format-novedad", entorno({})), "openai");
   assertEquals(proveedorDeFuncion("format-novedad", entorno({ IA_PROVEEDOR_FORMAT_NOVEDAD: " Anthropic " })), "anthropic");
   assertEquals(proveedorDeFuncion("format-novedad", entorno({ IA_PROVEEDOR_FORMAT_NOVEDAD: "claude" })), "openai");
-  assertEquals(claveAnthropic("traducir-contenido", entorno(ACTIVO)), "sk-ant-propia");
-  assertEquals(claveAnthropic("format-novedad", entorno(ACTIVO)), "sk-ant-general");
   assertEquals(claveAnthropic("format-novedad", entorno({})), "");
+});
+
+Deno.test("config: una clave por proceso, como en OpenAI", () => {
+  const todas = {
+    ANTHROPIC_API_KEY: "sk-general",
+    ANTHROPIC_API_KEY_OCR: "sk-ocr",
+    ANTHROPIC_API_KEY_CHAT: "sk-chat",
+    ANTHROPIC_API_KEY_CHATWEB: "sk-chatweb",
+    ANTHROPIC_API_KEY_VINOS: "sk-vinos",
+  };
+  assertEquals(procesoDeFuncion("procesar-factura"), "ocr");
+  assertEquals(procesoDeFuncion("traducir-contenido"), "otros");
+  assertEquals(variableClaveAnthropic("chat-web"), "ANTHROPIC_API_KEY_CHATWEB");
+  assertEquals(variableClaveAnthropic("format-novedad"), null);
+  assertEquals(claveAnthropic("procesar-factura", entorno(todas)), "sk-ocr");
+  assertEquals(claveAnthropic("ocr-trabajo", entorno(todas)), "sk-ocr");
+  assertEquals(claveAnthropic("chat-facturas", entorno(todas)), "sk-chat");
+  assertEquals(claveAnthropic("chat-web", entorno(todas)), "sk-chatweb");
+  assertEquals(claveAnthropic("extraer-vino-foto", entorno(todas)), "sk-vinos");
+  assertEquals(claveAnthropic("buscar-puntuacion-parker", entorno(todas)), "sk-vinos");
+  assertEquals(claveAnthropic("traducir-contenido", entorno(todas)), "sk-general");
+  // Sin la clave del proceso, cae a la general; una clave por función ya no cuenta.
+  assertEquals(claveAnthropic("chat-web", entorno({ ANTHROPIC_API_KEY: "sk-general" })), "sk-general");
+  assertEquals(claveAnthropic("format-novedad", entorno({ ANTHROPIC_API_KEY_FORMAT_NOVEDAD: "x", ANTHROPIC_API_KEY: "sk-general" })), "sk-general");
 });
 
 Deno.test("por defecto usa OpenAI y no toca Anthropic", async () => {
@@ -126,7 +149,7 @@ Deno.test("anthropic: petición con Haiku 5.5, effort low, esquema y sin tempera
   assertEquals(m.peticiones.length, 1);
   const p = m.peticiones[0];
   assert(p.url.endsWith("/v1/messages"), p.url);
-  // Clave propia de la función (el SDK 1.20 la manda como Bearer; antes, x-api-key).
+  // Clave del proceso de la función (el SDK 1.20 la manda como Bearer; antes, x-api-key).
   assert([p.headers.get("x-api-key"), p.headers.get("authorization")].some((v) => v?.endsWith("sk-ant-propia")));
   assertEquals(p.body.model, "claude-haiku-5-5");
   assertEquals(p.body.max_tokens, 2000);
