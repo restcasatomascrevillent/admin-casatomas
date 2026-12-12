@@ -77,6 +77,7 @@
     "test:avisos-sin-confirmada:db": "node scripts/test-avisos-sin-confirmada.mjs",
     "test:aviso-reserva-menu-carta:db": "node scripts/test-aviso-reserva-menu-carta.mjs",
     "test:telegram-canales:db": "node scripts/test-telegram-canales.mjs",
+    "test:limpieza-historial-cron:db": "node scripts/test-limpieza-historial-cron.mjs",
     "test:telegram-reservas:db": "node scripts/test-telegram-reservas.mjs",
     "test:sala-evento:db": "node scripts/test-sala-entera-evento.mjs",
     "test:servicios-bloqueados:db": "node scripts/test-servicios-bloqueados.mjs",
