@@ -2,6 +2,13 @@
 
 Publicaciones en producción de admin-casatomas. Cada entrada la escribe `scripts/release.mjs` al preparar la release y recoge solo los cambios incluidos en ella. La numeración 1.x empieza en 1.0.0; las versiones 0.N anteriores están en las Releases de GitHub.
 
+## [1.60.0] - 2026-12-11
+
+Objetivo: Botón «Ver cartel» con foto en las novedades
+
+### Añadido
+- Gestor-web: botón «Ver cartel» con foto propia en las novedades ([#394](https://github.com/restcasatomascrevillent/admin-casatomas/pull/394))
+
 ## [1.59.0] - 2026-12-11
 
 Objetivo: Etiqueta «Activa en web» sobre la foto de platos y vinos
