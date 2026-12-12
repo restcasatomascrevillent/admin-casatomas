@@ -5,10 +5,13 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 import {
   CENTRO_Y_PLATO,
   FONDO_ACTIVO,
+  FONDO_PLATO,
   OCUPACION_PLATO,
   PLATO_ALTO,
   PLATO_ANCHO,
+  fondoPorDefecto,
   planPlato,
+  TEMAS_PLATO,
   temasDisponibles,
 } from "../composicionCarta";
 import { TEMAS } from "../composicionVino";
@@ -46,11 +49,27 @@ describe("planPlato (layout 4:3 de platos)", () => {
 });
 
 describe("temasDisponibles", () => {
-  it("lista todos los temas de composicionVino, incluido el activo", () => {
-    const lista = temasDisponibles();
-    expect(lista.map((t) => t.clave)).toEqual(Object.keys(TEMAS));
-    expect(lista.some((t) => t.clave === FONDO_ACTIVO)).toBe(true);
-    for (const t of lista) expect(t.color).toMatch(/^#|^rgb/);
+  it("vinos y bebidas: los temas de siempre (sin el blanco ni el azul de los platos), incluido el activo", () => {
+    for (const lista of [temasDisponibles(), temasDisponibles("vino"), temasDisponibles("bebida")]) {
+      expect(lista.map((t) => t.clave)).toEqual(Object.keys(TEMAS).filter((c) => !TEMAS_PLATO.includes(c as never)));
+      expect(lista.some((t) => t.clave === FONDO_ACTIVO)).toBe(true);
+      for (const t of lista) expect(t.color).toMatch(/^#|^rgb/);
+    }
+  });
+
+  it("platos: solo Blanco (primero, por defecto) y Azul Casa Tomás", () => {
+    const lista = temasDisponibles("plato");
+    expect(lista.map((t) => t.clave)).toEqual(["blanco", "azul"]);
+    expect(lista.map((t) => t.nombre)).toEqual(["Blanco", "Azul Casa Tomás"]);
+  });
+});
+
+describe("fondoPorDefecto", () => {
+  it("platos en blanco; vinos y bebidas con el fondo de siempre", () => {
+    expect(FONDO_PLATO).toBe("blanco");
+    expect(fondoPorDefecto("plato")).toBe("blanco");
+    expect(fondoPorDefecto("vino")).toBe(FONDO_ACTIVO);
+    expect(fondoPorDefecto("bebida")).toBe(FONDO_ACTIVO);
   });
 });
 

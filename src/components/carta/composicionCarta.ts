@@ -14,6 +14,7 @@
  */
 import {
   FONDO_ACTIVO,
+  FONDO_PLATO,
   TEMAS,
   cajaOpaca,
   componerEnLienzo,
@@ -25,7 +26,7 @@ import {
   type TemaFondo,
 } from "./composicionVino";
 
-export { FONDO_ACTIVO, TEMAS, type Caja, type CrearLienzo, type NombreTema, type TemaFondo } from "./composicionVino";
+export { FONDO_ACTIVO, FONDO_PLATO, TEMAS, type Caja, type CrearLienzo, type NombreTema, type TemaFondo } from "./composicionVino";
 
 export type TipoFotoCarta = "vino" | "plato" | "bebida";
 
@@ -54,9 +55,29 @@ export function planPlato(origen: Caja, lienzoAncho = PLATO_ANCHO, lienzoAlto = 
   };
 }
 
-/** Lista de temas para el selector de fondo (clave, nombre y color de muestra). */
-export function temasDisponibles(): Array<{ clave: NombreTema; nombre: string; color: string }> {
-  return (Object.keys(TEMAS) as NombreTema[]).map((clave) => ({
+/**
+ * Fondos de los PLATOS (12/12/2026): blanco por defecto y azul como opción,
+ * los mismos dos de las fotos de platos de la web. Los demás temas siguen
+ * para vinos, bebidas y cócteles.
+ */
+export const TEMAS_PLATO: readonly NombreTema[] = ["blanco", "azul"];
+
+/** Fondo con el que empieza una foto (o vídeo) de carta de ese tipo. */
+export function fondoPorDefecto(tipo: TipoFotoCarta): NombreTema {
+  return tipo === "plato" ? FONDO_PLATO : FONDO_ACTIVO;
+}
+
+/**
+ * Lista de temas para el selector de fondo (clave, nombre y color de muestra).
+ * Con `tipo` "plato", solo TEMAS_PLATO (blanco primero); sin tipo o para
+ * vinos y bebidas, los de siempre (sin el blanco ni el azul de los platos).
+ */
+export function temasDisponibles(tipo?: TipoFotoCarta): Array<{ clave: NombreTema; nombre: string; color: string }> {
+  const claves =
+    tipo === "plato"
+      ? [...TEMAS_PLATO]
+      : (Object.keys(TEMAS) as NombreTema[]).filter((clave) => !TEMAS_PLATO.includes(clave));
+  return claves.map((clave) => ({
     clave,
     nombre: TEMAS[clave].nombre,
     color: TEMAS[clave].fondo[0],
@@ -75,7 +96,7 @@ export function componerPlatoEnLienzo(
   imagen: CanvasImageSource,
   ancho: number,
   alto: number,
-  tema: TemaFondo = TEMAS[FONDO_ACTIVO],
+  tema: TemaFondo = TEMAS[FONDO_PLATO],
   /**
    * Caja del plato ya calculada (vídeo: encuadre suavizado entre fotogramas,
    * para que el plato no cambie de tamaño). Si se pasa, `imagen` debe medir
@@ -192,10 +213,10 @@ export interface OpcionesFotoCarta {
  * Sticker (PNG sin fondo) → foto de carta WebP (JPEG 0.9 en Safari, que no
  * codifica WebP). Lanza error si el sticker está vacío.
  */
-export async function componerFotoCarta(sticker: Blob, { tipo, tema = FONDO_ACTIVO }: OpcionesFotoCarta): Promise<Blob> {
+export async function componerFotoCarta(sticker: Blob, { tipo, tema = fondoPorDefecto(tipo) }: OpcionesFotoCarta): Promise<Blob> {
   const fuente = await decodificar(sticker);
   try {
-    const lienzo = componerCartaEnLienzo(crearLienzoDom, fuente.img, fuente.ancho, fuente.alto, tipo, TEMAS[tema] ?? TEMAS[FONDO_ACTIVO]) as
+    const lienzo = componerCartaEnLienzo(crearLienzoDom, fuente.img, fuente.ancho, fuente.alto, tipo, TEMAS[tema] ?? TEMAS[fondoPorDefecto(tipo)]) as
       | HTMLCanvasElement
       | null;
     if (!lienzo) throw new Error("La imagen sin fondo está vacía");

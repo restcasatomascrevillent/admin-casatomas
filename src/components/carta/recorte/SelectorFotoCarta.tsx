@@ -12,8 +12,6 @@ interface Props {
   alt?: string;
 }
 
-const TEMAS_LISTA = temasDisponibles();
-
 /**
  * Foto de producto de la carta tras elegirla: se recorta sola, se enseña el
  * sticker sobre damero y debajo las muestras de FONDO (los temas de la carta);
@@ -24,6 +22,8 @@ const TEMAS_LISTA = temasDisponibles();
  */
 export function SelectorFotoCarta({ recorte, superpuesto, alt = "Foto del producto" }: Props) {
   const { estado, eleccion, vista, urls, tema, tipo } = recorte;
+  // Platos: blanco (por defecto) y azul; vinos y bebidas: los fondos de siempre.
+  const temasLista = temasDisponibles(tipo);
   const listo = estado.fase === "listo";
   /** La foto ya venía sin fondo (recorte del iPhone): no se ha pasado el modelo. */
   const yaRecortada = listo && estado.r.metodo === "recortada";
@@ -104,7 +104,7 @@ export function SelectorFotoCarta({ recorte, superpuesto, alt = "Foto del produc
         <div>
           <p className="mb-1 text-center text-xs font-medium text-muted-foreground">Fondo</p>
           <div role="radiogroup" aria-label="Fondo de la foto" className="flex gap-2 overflow-x-auto px-1 pb-1 sm:flex-wrap sm:justify-center">
-            {TEMAS_LISTA.map((t) => {
+            {temasLista.map((t) => {
               const activo = usaCarta && tema === t.clave;
               return (
                 <button

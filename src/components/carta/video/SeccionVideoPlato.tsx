@@ -38,7 +38,6 @@ export function SeccionVideoPlato({ video, urlGuardada, columnaDisponible, temaF
   // Fondo que ha tocado el usuario (null = no ha tocado: se marca el fondo real del vídeo).
   const [elegido, setElegido] = useState<NombreTema | null>(null);
   useEffect(() => setElegido(null), [temaFoto]);
-  const temas = temasDisponibles();
   const { estado, disponible } = video;
 
   // ¿Hay vídeo ya hecho, y con qué fondo?
@@ -47,6 +46,8 @@ export function SeccionVideoPlato({ video, urlGuardada, columnaDisponible, temaF
   const hayVideo = !!listo || hayGuardado;
   const temaReal = listo ? listo.tema : hayGuardado ? temaDeVideoUrl(urlGuardada) : null;
   const tema = temaMarcado(elegido, temaReal, temaFoto);
+  // Platos: blanco y azul. Un vídeo antiguo con otro fondo (dorado…) lo sigue enseñando marcado.
+  const temas = [...temasDisponibles("plato"), ...temasDisponibles().filter((t) => t.clave === temaReal)];
   const avisarTema = useRef(onTemaChange);
   avisarTema.current = onTemaChange;
   useEffect(() => avisarTema.current?.(tema), [tema]);

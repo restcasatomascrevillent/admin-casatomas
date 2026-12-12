@@ -111,12 +111,39 @@ export const TEMAS = {
     radioContorno: 20,
     sombra: [0, 0, 0, 0.6],
   },
+  /**
+   * Blanco (12/12/2026, «fondo automático por defecto el blanco»): el blanco
+   * hueso de las fotos de platos de la web (fondo C, 10/12/2026), para que
+   * las fotos nuevas casen con las que ya hay. Fondo por defecto de los platos.
+   */
+  blanco: {
+    nombre: "Blanco",
+    fondo: ["#f1efeb", "#e2dfd9"],
+    vineta: "rgba(60, 55, 45, 0.08)",
+    ruido: 2,
+    contorno: "rgba(70, 60, 45, 0.12)",
+    radioContorno: 16,
+    sombra: [70, 62, 50, 0.34],
+  },
+  /** Azul Casa Tomás: el azul pizarra de la web (#394147), como en las fotos de platos del fondo C. */
+  azul: {
+    nombre: "Azul Casa Tomás",
+    fondo: ["#424c54", "#353c43"],
+    vineta: "rgba(0, 0, 0, 0.18)",
+    ruido: 2,
+    contorno: "rgba(235, 240, 245, 0.18)",
+    radioContorno: 18,
+    sombra: [8, 12, 16, 0.55],
+  },
 } satisfies Record<string, TemaFondo>;
 
 export type NombreTema = keyof typeof TEMAS;
 
-/** Fondo de la carta. Cambiar AQUÍ para cambiarlo en todas las fotos nuevas. */
+/** Fondo de la carta de vinos y bebidas. Cambiar AQUÍ para cambiarlo en todas sus fotos nuevas (platos: FONDO_PLATO). */
 export const FONDO_ACTIVO: NombreTema = "cartulina";
+
+/** Fondo por defecto de las fotos (y vídeos) de PLATOS: blanco; el azul, como opción (12/12/2026). */
+export const FONDO_PLATO: NombreTema = "blanco";
 
 const SEMILLA_RUIDO = 20261026;
 
