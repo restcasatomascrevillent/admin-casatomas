@@ -67,6 +67,8 @@ export interface VinoCoste {
   productoId: number | null;
   producto: string | null;
   origen: "estimado" | "manual" | null;
+  /** Nota del enlace: p. ej. «Enlazado solo al llegar en las facturas (compra del 10/12/2026).» */
+  nota: string | null;
   litros: number;
   litrosProducto: number | null;
   /** Precio por botella de la última factura, sin IVA. */
@@ -174,6 +176,7 @@ function normalizarVino(v: unknown): VinoCoste | null {
     productoId: num(e.producto_id),
     producto: txt(e.producto),
     origen: e.origen === "manual" ? "manual" : e.origen === "estimado" ? "estimado" : null,
+    nota: txt(e.nota),
     litros: num(e.litros) ?? 0.75,
     litrosProducto: num(e.litros_producto),
     costeFactura: num(e.coste_factura),
