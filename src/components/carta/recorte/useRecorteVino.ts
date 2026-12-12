@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { avisoSinFondoCarta, quitarFondo, type ProgresoRecorte, type ResultadoFotoCarta } from "../fotoCartaVino";
-import { componerFotoCarta, FONDO_ACTIVO, type NombreTema, type TipoFotoCarta } from "../composicionCarta";
+import { componerFotoCarta, fondoPorDefecto, type NombreTema, type TipoFotoCarta } from "../composicionCarta";
 import { extensionFoto } from "../composicionVino";
 import { redimensionarFoto } from "../redimensionarFoto";
 import { recorteNavegadorSeguro } from "./quitarFondoNavegador";
@@ -85,7 +85,7 @@ export const MS_VER_STICKER = 1800;
  * Estado de la foto de producto en un formulario de la carta: al elegir la
  * foto se le quita el fondo SOLA (ordenador: en su navegador; móvil y tableta:
  * en el servidor), se enseña el sticker y se compone con el fondo elegido
- * (`tema`, por defecto FONDO_ACTIVO) según el `tipo` (vino/bebida = botella
+ * (`tema`, por defecto `fondoPorDefecto(tipo)`: blanco en platos) según el `tipo` (vino/bebida = botella
  * 3:4; plato = 4:3 centrado). Cambiar de fondo solo recompone (no vuelve a
  * recortar). «Usar foto original» guarda la foto tal cual, solo si se pulsa:
  * mientras falte el fondo (`faltaFondo`), el formulario no deja guardar.
@@ -102,7 +102,7 @@ export function useFotoCarta(tipo: TipoFotoCarta) {
   const [estado, setEstado] = useState<EstadoRecorte>({ fase: "nada" });
   const [eleccion, setEleccion] = useState<EleccionFoto>("carta");
   const [vista, setVistaInterna] = useState<VistaRecorte>("sticker");
-  const [tema, setTemaInterno] = useState<NombreTema>(FONDO_ACTIVO);
+  const [tema, setTemaInterno] = useState<NombreTema>(() => fondoPorDefecto(tipo));
   const [compuesta, setCompuesta] = useState<File | null>(null);
   const [componiendo, setComponiendo] = useState(false);
   const tocado = useRef(false);
@@ -255,8 +255,8 @@ export function useFotoCarta(tipo: TipoFotoCarta) {
     setEstado({ fase: "nada" });
     setEleccion("carta");
     setCompuesta(null);
-    setTemaInterno(FONDO_ACTIVO);
-  }, [setPrevia]);
+    setTemaInterno(fondoPorDefecto(tipo));
+  }, [setPrevia, tipo]);
 
   const setVista = useCallback((v: VistaRecorte) => {
     tocado.current = true;

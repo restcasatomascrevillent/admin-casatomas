@@ -166,8 +166,8 @@ export function ListaPlatos({ platos, soloLectura = false }: ListaPlatosProps) {
             {plato.imagen_url && !fotosOcultas.has(plato.id) && (
               <div
                 className={cn(
-                  "relative bg-muted transition-all duration-300 cursor-pointer",
-                  plato.expanded ? "h-64" : "h-40"
+                  // 4:3, como las fotos de carta de los platos: el plato se ve entero, sin cortes (12/12/2026).
+                  "relative aspect-[4/3] bg-muted transition-all duration-300 cursor-pointer",
                 )}
                 onClick={() =>
                   setFotoAVisualizar({

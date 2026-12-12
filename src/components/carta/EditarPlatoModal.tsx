@@ -681,7 +681,7 @@ export function EditarPlatoModal({
                         <img
                           src={imagePreview}
                           alt="Vista previa"
-                          className="w-32 h-32 object-cover rounded-lg border"
+                          className="aspect-[4/3] w-40 object-cover rounded-lg border"
                         />
                         <button
                           type="button"
