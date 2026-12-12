@@ -5,8 +5,6 @@ import { EditarPlatoModal } from "../EditarPlatoModal";
 import type { Plato } from "@/hooks/usePlatos";
 
 const mutaciones = vi.hoisted(() => ({ crear: vi.fn(), actualizar: vi.fn() }));
-// Etiqueta «Activa en web» de la foto (11/12/2026): lee el interruptor global de fotos con react-query.
-vi.mock("@/hooks/useConfiguracionWeb", () => ({ useConfiguracionWeb: () => ({ mostrarFotosPlatos: { casa_tomas: true, touza: true } }) }));
 vi.mock("@/hooks/usePlatos", () => ({
   usePlatos: () => ({
     crearPlato: { mutateAsync: mutaciones.crear, isPending: false },

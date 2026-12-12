@@ -26,7 +26,7 @@ vi.mock("@/components/carta/parker/usePuntuacionesParker", () => ({
 const mutacion = () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false });
 vi.mock("@/hooks/useVinos", () => ({
   useVinos: () => ({
-    eliminarVino: mutacion(), toggleExpanded: mutacion(), toggleRestaurante: mutacion(), toggleTouza: mutacion(),
+    eliminarVino: mutacion(), toggleExpanded: mutacion(), toggleFotoWeb: mutacion(), toggleRestaurante: mutacion(), toggleTouza: mutacion(),
     actualizarVino: mutacion(), categorias: [],
   }),
 }));
