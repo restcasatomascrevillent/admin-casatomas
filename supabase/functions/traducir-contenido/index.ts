@@ -33,6 +33,9 @@
 // `{tipo: "plato", datos, redactar_descripcion: true}` y la descripción vacía,
 // la MISMA llamada redacta también la descripción en español
 // (`translations.descripcion_es`) además de sus traducciones.
+// Proveedor (12/12/2026): OpenAI por defecto; Claude Haiku 5.5 si el secreto
+// IA_PROVEEDOR_TRADUCIR_CONTENIDO=anthropic (ver _shared/ia/). La llamada a
+// OpenAI es la de siempre (callOpenAI, sin cambios).
 // ---------------------------------------------------------------------------
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { buildPromptSpec, type TipoContenido } from "./prompts.ts";
@@ -43,6 +46,8 @@ import { clienteConAuditoria, conAuditoriaDePeticion } from "../_shared/audit-cl
 import { esServiceRole, exigirPermiso } from "../_shared/autorizacion.ts";
 import { claveOpenAI } from "../_shared/clave-openai.ts";
 import { AcumuladorUso, registrarUso } from "../_shared/registrar-uso-ia.ts";
+import { generarJson, MODELO_CLAUDE } from "../_shared/ia/cliente.ts";
+import type { EsquemaJson } from "../_shared/ia/esquema.ts";
 
 const createClient = clienteConAuditoria(createClientBase, "traducir-contenido");
 
@@ -162,19 +167,31 @@ serve(conAuditoriaDePeticion("traducir-contenido", createClientBase, async (req)
   }
 
   const uso = new AcumuladorUso("traducir-contenido", MODEL, "chat");
+  // Lo que gaste Claude (si el interruptor está en anthropic) va en su propia fila.
+  const usoClaude = new AcumuladorUso("traducir-contenido", MODELO_CLAUDE, "chat", "anthropic");
   const inicioMs = Date.now();
-  const llamar = (system: string, user: string) => callOpenAI(uso, system, user);
+  const llamar = (system: string, user: string, esquema?: EsquemaJson) =>
+    generarJson({
+      funcion: "traducir-contenido",
+      sistema: system,
+      mensajes: [{ role: "user", content: user }],
+      esquema,
+      maxTokens: 8000,
+      openai: () => callOpenAI(uso, system, user),
+      desdeClaude: (r) => r.datos,
+      registro: { acumulador: usoClaude },
+    });
   try {
     return await atender(req, servicio, llamar, uso, editaCarta);
   } finally {
-    await registrarUso(uso, { disparador, duracionMs: Date.now() - inicioMs });
+    await registrarUso([uso, usoClaude], { disparador, duracionMs: Date.now() - inicioMs });
   }
 }));
 
 async function atender(
   req: Request,
   servicio: boolean,
-  callOpenAI: (system: string, user: string) => Promise<unknown>,
+  callOpenAI: (system: string, user: string, esquema?: EsquemaJson) => Promise<unknown>,
   uso: AcumuladorUso,
   editaCarta: boolean,
 ): Promise<Response> {
@@ -220,7 +237,7 @@ async function atender(
     try {
       const spec = buildCamposSpec(v.campos, v.destino, v.contexto);
       // Todo vacío: nada que traducir, no se gasta una llamada a OpenAI.
-      const raw = spec.clavesATraducir.length ? await callOpenAI(spec.system, spec.userMessage) : {};
+      const raw = spec.clavesATraducir.length ? await callOpenAI(spec.system, spec.userMessage, spec.esquema) : {};
       const traducciones = spec.mapResponse(raw);
       return json({ ok: true, modo: "campos", traducciones });
     } catch (error) {
@@ -262,7 +279,7 @@ async function atender(
 
   try {
     const spec = buildPromptSpec(tipo, datos, { redactarDescripcion });
-    const raw = await callOpenAI(spec.system, spec.userMessage);
+    const raw = await callOpenAI(spec.system, spec.userMessage, spec.esquema);
     const translations = spec.mapResponse(raw);
     return json({ ok: true, tipo, translations });
   } catch (error) {

@@ -14,6 +14,8 @@
 // vacíos sin pasar por el modelo.
 // ---------------------------------------------------------------------------
 
+import { type EsquemaJson, objeto, texto } from "../_shared/ia/esquema.ts";
+
 export type IdiomaDestino = "en" | "fr";
 
 export const IDIOMAS_DESTINO_VALIDOS: IdiomaDestino[] = ["en", "fr"];
@@ -42,6 +44,8 @@ export interface CamposSpec {
   userMessage: string;
   clavesATraducir: string[];
   mapResponse: (raw: unknown) => Record<IdiomaDestino, Record<string, string>>;
+  /** Forma de la respuesta para Claude: un objeto por idioma con las mismas claves. */
+  esquema: EsquemaJson;
 }
 
 export function validarPayloadCampos(
@@ -97,6 +101,9 @@ ${estructura}`;
     system,
     userMessage,
     clavesATraducir,
+    esquema: objeto(
+      Object.fromEntries(destino.map((d) => [d, objeto(Object.fromEntries(clavesATraducir.map((k) => [k, texto()])))])),
+    ),
     mapResponse: (raw) => {
       const r = (raw ?? {}) as Record<string, unknown>;
       const out = {} as Record<IdiomaDestino, Record<string, string>>;
