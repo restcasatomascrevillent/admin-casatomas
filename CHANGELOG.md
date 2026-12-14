@@ -2,6 +2,16 @@
 
 Publicaciones en producción de admin-casatomas. Cada entrada la escribe `scripts/release.mjs` al preparar la release y recoge solo los cambios incluidos en ella. La numeración 1.x empieza en 1.0.0; las versiones 0.N anteriores están en las Releases de GitHub.
 
+## [1.63.0] - 2026-12-14
+
+Objetivo: Claude en 5 funciones de IA (con vuelta a OpenAI), avisos de facturas solo reales y flujo para desplegar Edge Functions desde GitHub; incluye la 1.62.0 de Pablo (rappels)
+
+### Añadido
+- Ia: Claude (Haiku 5.5) en 5 funciones ligeras, con interruptor y vuelta a OpenAI ([#406](https://github.com/restcasatomascrevillent/admin-casatomas/pull/406))
+
+### Cambiado
+- Avisos-facturas: solo saltan los avisos reales ([#385](https://github.com/restcasatomascrevillent/admin-casatomas/pull/385))
+
 ## [1.62.0] - 2026-12-12
 
 Objetivo: Rappels por proveedor y precio con rappel en el chat de Facturas; cuatro arreglos del chat
