@@ -161,6 +161,8 @@ export const FUNCIONES: Readonly<Record<string, FuncionServidor>> = {
     "algún aviso de Telegram puede llegar tarde", "se reintenta sola cada 5 minutos"),
   "informes-mensuales": panel("Super Admin", "la subida de los informes mensuales a Drive", "guarda en Google Drive los PDF de los informes del mes y el recibo mensual",
     "puede que algún informe del mes no esté en Drive", null, "basta con volver a lanzar la tarea de informes mensuales desde GitHub"),
+  "logs-drive": panel("Super Admin", "los logs semanales en Drive", "guarda cada lunes en Google Drive › LOGS los logs de la semana y los abre desde Auditoría",
+    "puede que los logs de alguna semana no estén en Drive", null, "basta con volver a guardarla desde Auditoría › Logs en Drive (la base de datos guarda unos 35 días)"),
 
   // ─── Panel › Super Admin y cuentas ────────────────────────────────────────
   "procesar-logs-web": panel("Logs", "el procesado de errores (este monitor)", "agrupa los errores en incidencias y prepara los tickets",
