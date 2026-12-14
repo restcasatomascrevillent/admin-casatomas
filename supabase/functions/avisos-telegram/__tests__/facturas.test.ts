@@ -151,11 +151,19 @@ describe("avisos-telegram · un mensaje por factura", () => {
     expect(mensajesDistintos([{ mensaje_id: 7 }, { mensaje_id: 7 }, { mensaje_id: 8 }, { mensaje_id: null }])).toBe(3);
   });
 
-  it("las subidas de precio salen aunque no suenen en la campana; el resto con la campana apagada, no", () => {
+  it("las subidas de precio salen aunque no suenen en la campana si cuestan ≥ 5 €/mes; el resto con la campana apagada, no", () => {
     const cfg = { tipos_al_momento: ["facturas_precio_sube", "facturas_margen_bajo"], activo_desde: "2026-11-24T00:00:00Z" };
-    const sube = subida({ campana: false, agrupada: true, precio: 11, precio_ref: 10 });
+    const sube = subida({ campana: false, agrupada: true, precio: 11, precio_ref: 10, impacto_mes: 6.2 });
     const margen = aviso({ tipo: "facturas_margen_bajo", datos: { campana: false } });
     expect(evaluarPendientes([sube, margen], [], cfg, AHORA).enviar.map((a) => a.id)).toEqual([sube.id]);
+  });
+
+  it("una subida de menos de 5 €/mes que no suena en la campana no va a Telegram (harina +0,82 €/mes en prod)", () => {
+    const cfg = { tipos_al_momento: ["facturas_precio_sube"], activo_desde: "2026-11-24T00:00:00Z" };
+    const harina = subida({ campana: false, precio: 0.68, precio_ref: 0.59, impacto_mes: 0.82 });
+    const sinImpacto = subida({ campana: false, precio: 11, precio_ref: 10 });
+    const conCampana = subida({ campana: true, precio: 85.67, precio_ref: 52.5, impacto_mes: 147.76 });
+    expect(evaluarPendientes([harina, sinImpacto, conCampana], [], cfg, AHORA).enviar.map((a) => a.id)).toEqual([conCampana.id]);
   });
 });
 
@@ -170,7 +178,7 @@ describe("avisos-telegram · cierre del día", () => {
       fac({ id: 4, proveedor: "Ayer", total: 99, created_at: "2026-11-24T22:30:00" }), // 23:30 del 24 en Madrid
     ];
     const avisos = [
-      subida({ producto: "GAMBA ROJA", precio: 178, precio_ref: 136, variacion_pct: 30.9, campana: false }),
+      subida({ producto: "GAMBA ROJA", precio: 178, precio_ref: 136, variacion_pct: 30.9, campana: false, impacto_mes: 40 }),
       subida({ producto: "CARABINERO", precio: 66, precio_ref: 60, variacion_pct: 10 }),
       aviso({ tipo: "facturas_revision", datos: { cuantos: 90 } }),
       aviso({ tipo: "reserva_nueva" }),
