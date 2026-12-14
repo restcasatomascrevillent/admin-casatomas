@@ -14,6 +14,8 @@
 // nuevo (tarea 2.2): redacta la descripción de un plato nuevo que llega sin
 // ella, en la misma llamada de traducción.
 
+import { type EsquemaJson, listaDeTextos, objeto, texto, textoONulo } from "../_shared/ia/esquema.ts";
+
 export type TipoContenido =
   | "plato"
   | "bebida"
@@ -402,7 +404,39 @@ export interface PromptSpec {
   /** Traduce la respuesta cruda del modelo (ya parseada de JSON) a un objeto
    * plano listo para hacer `.update()`/`.insert()` con las columnas reales. */
   mapResponse: (raw: unknown) => Record<string, unknown>;
+  /** Forma de la respuesta para Claude (`output_config.format`, 12/12/2026).
+   * Es la misma estructura que el prompt pide a OpenAI en `json_object`. */
+  esquema: EsquemaJson;
 }
+
+// ---------------------------------------------------------------------------
+// Esquemas de salida (Claude). Uno por prompt, calcados de la "Estructura
+// JSON" que describe cada *_SYSTEM. OpenAI no los recibe: sigue en json_object.
+// ---------------------------------------------------------------------------
+const porIdioma = (bloque: EsquemaJson): EsquemaJson => objeto({ en: bloque, fr: bloque });
+const textos = (...claves: string[]): EsquemaJson => objeto(Object.fromEntries(claves.map((c) => [c, texto()])));
+
+export const ESQUEMA_VINO = porIdioma(textos("nombre", "categoria", "denominacion_origen", "ubicacion_pais", "ubicacion_region", "alergenos"));
+export const ESQUEMA_BEBIDA = porIdioma(textos("nombre", "descripcion", "categoria"));
+export const ESQUEMA_COCTEL = porIdioma(textos("nombre", "categoria", "descripcion", "ingredientes"));
+export const ESQUEMA_MENU = porIdioma(textos("primero", "segundo", "postre"));
+export const ESQUEMA_TAPAS = objeto({ en: listaDeTextos(), fr: listaDeTextos() });
+const PLATO_IDIOMA = objeto({ name: texto(), description: textoONulo(), category: texto(), allergens: listaDeTextos() });
+export const ESQUEMA_PLATO = objeto({
+  nombre: texto(),
+  descripcion: textoONulo(),
+  traducciones: objeto({ en: PLATO_IDIOMA, fr: PLATO_IDIOMA }),
+});
+// Con redacción (tarea 2.2) el prompt pide además "descripcion_es" en la raíz.
+export const ESQUEMA_PLATO_REDACCION = objeto({
+  nombre: texto(),
+  descripcion: textoONulo(),
+  descripcion_es: textoONulo(),
+  traducciones: objeto({ en: PLATO_IDIOMA, fr: PLATO_IDIOMA }),
+});
+const NOVEDAD_IDIOMA = objeto({ title: texto(), description: texto(), badge: texto(), bullets: listaDeTextos(), tags: listaDeTextos() });
+export const ESQUEMA_NOVEDAD = objeto({ traducciones: objeto({ en: NOVEDAD_IDIOMA, fr: NOVEDAD_IDIOMA }) });
+
 
 export function buildPromptSpec(
   tipo: TipoContenido,
@@ -415,6 +449,7 @@ export function buildPromptSpec(
       return {
         system: VINO_SYSTEM,
         userMessage,
+        esquema: ESQUEMA_VINO,
         mapResponse: (raw) => {
           const r = (raw ?? {}) as Record<string, any>;
           const en = r.en ?? {};
@@ -442,6 +477,7 @@ export function buildPromptSpec(
       return {
         system: BEBIDA_SYSTEM,
         userMessage,
+        esquema: ESQUEMA_BEBIDA,
         mapResponse: (raw) => {
           const r = (raw ?? {}) as Record<string, any>;
           const en = r.en ?? {};
@@ -472,6 +508,7 @@ export function buildPromptSpec(
       return {
         system: redactar ? `${PLATO_SYSTEM}\n\n${PLATO_REDACCION_SYSTEM}` : PLATO_SYSTEM,
         userMessage,
+        esquema: redactar ? ESQUEMA_PLATO_REDACCION : ESQUEMA_PLATO,
         mapResponse: (raw) => {
           const r = (raw ?? {}) as Record<string, any>;
           const en = r.traducciones?.en ?? {};
@@ -509,6 +546,7 @@ export function buildPromptSpec(
       return {
         system: COCTEL_SYSTEM,
         userMessage,
+        esquema: ESQUEMA_COCTEL,
         mapResponse: (raw) => {
           const r = (raw ?? {}) as Record<string, any>;
           const en = r.en ?? {};
@@ -532,6 +570,7 @@ export function buildPromptSpec(
       return {
         system: NOVEDAD_SYSTEM,
         userMessage,
+        esquema: ESQUEMA_NOVEDAD,
         mapResponse: (raw) => {
           const r = (raw ?? {}) as Record<string, any>;
           const en = r.traducciones?.en ?? {};
@@ -566,6 +605,7 @@ export function buildPromptSpec(
       return {
         system: MENU_TAPAS_SYSTEM,
         userMessage,
+        esquema: ESQUEMA_TAPAS,
         mapResponse: (raw) => {
           const r = (raw ?? {}) as Record<string, any>;
           return {
@@ -581,6 +621,7 @@ export function buildPromptSpec(
       return {
         system: MENU_TAPAS_SYSTEM,
         userMessage,
+        esquema: ESQUEMA_MENU,
         mapResponse: (raw) => {
           const r = (raw ?? {}) as Record<string, any>;
           const en = r.en ?? {};

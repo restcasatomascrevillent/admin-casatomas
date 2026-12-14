@@ -10,6 +10,7 @@
 // ============================================================================
 
 import { USD_EUR } from "@/components/costes/formato";
+import { tarifaConocida } from "@/lib/modelosIa";
 
 export { USD_EUR };
 
@@ -60,6 +61,38 @@ const n = (v: unknown): number => {
   const x = typeof v === "number" ? v : Number(v);
   return Number.isFinite(x) ? x : 0;
 };
+
+/** Tokens de una o varias llamadas, como los guarda `ia_uso` (cached y cacheWrite salen de prompt). */
+export interface TokensIa {
+  prompt: number;
+  completion: number;
+  cached?: number;
+  cacheWrite?: number;
+}
+
+/**
+ * Coste estimado (USD) con la tarifa que conoce el panel (hoy, claude-haiku-5-5:
+ * 0,10 $ entrada / 0,50 $ salida por millón). Misma cuenta que `ia_registrar_uso`:
+ * la cache sale del prompt y, sin tarifa de cache, se cobra como entrada.
+ * null = modelo sin tarifa conocida aquí (para OpenAI manda `ia_precios`).
+ *
+ * Ojo: el GASTO REAL de abajo es la factura de OpenAI. Lo que gaste Claude solo
+ * aparece en el estimado de `ia_uso` (filas con proveedor «anthropic»).
+ */
+export function costeUsdEstimado(modelo: string, t: TokensIa): number | null {
+  const tarifa = tarifaConocida(modelo);
+  if (!tarifa) return null;
+  const prompt = Math.max(n(t.prompt), 0);
+  const cached = Math.min(Math.max(n(t.cached), 0), prompt);
+  const cacheWrite = Math.min(Math.max(n(t.cacheWrite), 0), prompt - cached);
+  const neto = prompt - cached - cacheWrite;
+  const usd =
+    neto * tarifa.usd_por_m_input +
+    cached * (tarifa.usd_por_m_cached ?? tarifa.usd_por_m_input) +
+    cacheWrite * (tarifa.usd_por_m_cache_write ?? tarifa.usd_por_m_input) +
+    Math.max(n(t.completion), 0) * tarifa.usd_por_m_output;
+  return Math.round((usd / 1_000_000) * 1e6) / 1e6;
+}
 
 /** USD → EUR con el tipo de Costes. null se queda null. */
 export const usdAEur = (usd: number | null | undefined): number | null =>

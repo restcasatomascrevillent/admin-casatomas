@@ -4,13 +4,19 @@
 //    · Modelo: ia_modelo_funcion (Super Admin › Servicios › Modelos) o el de
 //      código; con respaldo si el modelo elegido no existe.
 //    · Consumo: registrarUso (ia_uso → «Gasto IA»), también si la llamada falla.
-//  Sin imports remotos: `fetch`, el registro y la clave se pueden inyectar.
+//    · Proveedor (12/12/2026): OpenAI por defecto (el bucle de siempre); con
+//      IA_PROVEEDOR_RESENAS_CONTESTADOR=anthropic, Claude Haiku 5.5 (ver
+//      _shared/ia/), y si Claude rechaza o da 429/5xx, vuelve a este bucle.
+//  `fetch`, el registro y la clave se pueden inyectar (el fetch también se pasa
+//  al SDK de Anthropic).
 // ============================================================================
 
 import { claveOpenAI } from "../clave-openai.ts";
 import { configModeloFuncion, esErrorDeModelo, parametrosChat, type ClienteSupabase } from "../modelo-funcion.ts";
 import { AcumuladorUso, type OpcionesRegistro } from "../registrar-uso-ia.ts";
 import type { MensajeChat } from "./contestador.ts";
+import { generarTexto, separarSistema } from "../ia/cliente.ts";
+import type { LectorEnv } from "../ia/config.ts";
 
 export const FUNCION_CONTESTADOR = "resenas-contestador";
 export const MODELO_CONTESTADOR = "gpt-4.1-mini";
@@ -21,13 +27,16 @@ export interface OpcionesIa {
   fetch?: typeof fetch;
   clave?: string;
   maxTokens?: number;
+  /** Lector de variables de entorno (tests); por defecto, Deno.env. */
+  env?: LectorEnv;
 }
 
 export function crearIaContestador(o: OpcionesIa) {
   const clave = o.clave ?? claveOpenAI("otros");
   if (!clave) return null;
   const f = o.fetch ?? fetch;
-  return async (mensajes: MensajeChat[], disparador: string): Promise<{ texto: string; modelo: string }> => {
+  // La llamada a OpenAI de siempre, sin cambios.
+  const llamarOpenAI = async (mensajes: MensajeChat[], disparador: string): Promise<{ texto: string; modelo: string }> => {
     const elegido = await configModeloFuncion(FUNCION_CONTESTADOR, MODELO_CONTESTADOR, { cliente: o.cliente });
     const modelos = [elegido.modelo, ...(elegido.respaldo ? [elegido.respaldo] : [])];
     let ultimo: Error | null = null;
@@ -64,4 +73,14 @@ export function crearIaContestador(o: OpcionesIa) {
     }
     throw ultimo ?? new Error("Sin modelo de IA disponible");
   };
+  return (mensajes: MensajeChat[], disparador: string): Promise<{ texto: string; modelo: string }> =>
+    generarTexto({
+      funcion: FUNCION_CONTESTADOR,
+      ...separarSistema(mensajes),
+      maxTokens: 4000,
+      openai: () => llamarOpenAI(mensajes, disparador),
+      desdeClaude: (r) => ({ texto: r.texto, modelo: r.modelo }),
+      registro: { disparador, cliente: o.cliente as never },
+      deps: { registrar: o.registrar, ...(o.fetch ? { fetch: o.fetch } : {}), ...(o.env ? { env: o.env } : {}) },
+    });
 }

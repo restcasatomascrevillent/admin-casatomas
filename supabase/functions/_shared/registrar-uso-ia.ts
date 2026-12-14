@@ -92,6 +92,15 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
 export type OperacionIa = "chat" | "embedding" | "vision" | "otro";
 
 /**
+ * Proveedor que atendió la llamada (12/12/2026, fase 1 de OpenAI → Anthropic).
+ * Con "openai" la llamada a `ia_registrar_uso` es EXACTAMENTE la de siempre
+ * (sin `p_proveedor`); con otro, se manda `p_proveedor` (migración
+ * 20261212100100_ia_uso_proveedor) y, si la RPC aún no lo admite, se repite
+ * sin él para no perder la fila.
+ */
+export type ProveedorUsoIa = "openai" | "anthropic";
+
+/**
  * Forma del `usage` que devuelven las APIs. Se aceptan los tres dialectos
  * porque el proyecto mezcla los tres y nadie se acuerda de cual es cual:
  *
@@ -102,6 +111,10 @@ export type OperacionIa = "chat" | "embedding" | "vision" | "otro";
  *                      input_tokens_details.cached_tokens / .cache_write_tokens
  *                      output_tokens_details.reasoning_tokens
  *   Embeddings       : prompt_tokens / total_tokens (sin completion)
+ *   Anthropic        : input_tokens / output_tokens, y la cache APARTE:
+ *                      cache_read_input_tokens / cache_creation_input_tokens
+ *                      (input_tokens NO incluye la cache; ver `sumar`).
+ *                      El razonamiento va dentro de output_tokens sin desglose.
  *
  * Todo opcional: si viene algo que no encaja, se cuenta 0 y se sigue.
  */
@@ -115,6 +128,8 @@ export interface UsageBruto {
   input_tokens_details?: { cached_tokens?: unknown; cache_write_tokens?: unknown } | null;
   completion_tokens_details?: { reasoning_tokens?: unknown } | null;
   output_tokens_details?: { reasoning_tokens?: unknown } | null;
+  cache_read_input_tokens?: unknown;
+  cache_creation_input_tokens?: unknown;
 }
 
 /** Entero >= 0 a partir de cualquier cosa. Nunca lanza, nunca NaN. */
@@ -133,6 +148,7 @@ export class AcumuladorUso {
   readonly funcion: string;
   readonly modelo: string;
   readonly operacion: OperacionIa;
+  readonly proveedor: ProveedorUsoIa;
 
   prompt = 0;
   cached = 0;
@@ -142,10 +158,11 @@ export class AcumuladorUso {
   llamadas = 0;
   estado: "ok" | "error" = "ok";
 
-  constructor(funcion: string, modelo: string, operacion: OperacionIa = "chat") {
+  constructor(funcion: string, modelo: string, operacion: OperacionIa = "chat", proveedor: ProveedorUsoIa = "openai") {
     this.funcion = funcion;
     this.modelo = modelo;
     this.operacion = operacion;
+    this.proveedor = proveedor;
   }
 
   /**
@@ -157,6 +174,20 @@ export class AcumuladorUso {
     try {
       this.llamadas++;
       if (!usage || typeof usage !== "object") return;
+
+      if (this.proveedor === "anthropic") {
+        // En Anthropic `input_tokens` es solo lo NO cacheado: la lectura y la
+        // escritura de cache van aparte. En ia_uso los cached y cache_write son
+        // un SUBCONJUNTO de prompt_tokens (CHECK de la tabla), asi que el
+        // prompt es la suma de los tres.
+        const leido = ent(usage.cache_read_input_tokens);
+        const escrito = ent(usage.cache_creation_input_tokens);
+        this.prompt += ent(usage.input_tokens) + leido + escrito;
+        this.cached += leido;
+        this.cacheWrite += escrito;
+        this.completion += ent(usage.output_tokens);
+        return;
+      }
 
       // Chat Completions usa prompt_/completion_; Responses usa input_/output_.
       const prompt = ent(usage.prompt_tokens) || ent(usage.input_tokens);
@@ -253,7 +284,7 @@ export async function registrarUso(
 
     for (const a of lista) {
       try {
-        const { error } = await cliente!.rpc("ia_registrar_uso", {
+        const args: Record<string, unknown> = {
           p_funcion: a.funcion,
           p_modelo: a.modelo,
           p_prompt_tokens: a.prompt,
@@ -266,7 +297,16 @@ export async function registrarUso(
           p_estado: a.estado,
           p_disparador: opciones.disparador ?? null,
           p_duracion_ms: opciones.duracionMs ?? null,
-        });
+        };
+        if (a.proveedor !== "openai") args.p_proveedor = a.proveedor;
+        let { error } = await cliente!.rpc("ia_registrar_uso", args);
+        if (error && args.p_proveedor !== undefined) {
+          // La migracion 20261212100100 aun no esta aplicada: la RPC no conoce
+          // p_proveedor. Se registra igual sin el (el modelo ya dice quien es).
+          console.error("[ia-uso] ia_registrar_uso sin p_proveedor (migracion sin aplicar?):", error);
+          delete args.p_proveedor;
+          ({ error } = await cliente!.rpc("ia_registrar_uso", args));
+        }
         if (error) throw error;
       } catch (e) {
         // Un acumulador que falla no impide registrar los demas (una funcion
@@ -280,7 +320,7 @@ export async function registrarUso(
 }
 
 const resumirUno = (a: AcumuladorUso): string =>
-  `llamadas:${a.llamadas} prompt:${a.prompt} completion:${a.completion} razonamiento:${a.razonamiento} estado:${a.estado}`;
+  `proveedor:${a.proveedor} llamadas:${a.llamadas} prompt:${a.prompt} completion:${a.completion} razonamiento:${a.razonamiento} estado:${a.estado}`;
 
 const resumir = (lista: AcumuladorUso[]): string =>
   lista.map((a) => `${a.funcion}/${a.modelo}[${resumirUno(a)}]`).join(" ");

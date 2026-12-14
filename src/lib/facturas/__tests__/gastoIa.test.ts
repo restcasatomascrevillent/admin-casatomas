@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  costeUsdEstimado,
   type FilaGastoIa,
   fmtEurIa,
   fmtFechaCorta,
@@ -146,5 +147,19 @@ describe("gasto real de OpenAI", () => {
     expect(fmtFechaCorta(null)).toBe("—");
     expect(textoTipoCambioReal({ eurPorUsd: 0.9231, fecha: "2026-10-07", fuente: "bce" })).toBe("1 USD = 0,923 EUR, BCE 7 oct");
     expect(textoTipoCambioReal({ eurPorUsd: 0.92, fecha: null, fuente: "por_defecto" })).toContain("por defecto");
+  });
+});
+
+describe("costeUsdEstimado (Claude, 12/12/2026)", () => {
+  it("claude-haiku-5-5: 0,10 $ entrada y 0,50 $ salida por millón", () => {
+    expect(costeUsdEstimado("claude-haiku-5-5", { prompt: 1_000_000, completion: 1_000_000 })).toBe(0.6);
+    expect(costeUsdEstimado("claude-haiku-5-5", { prompt: 2000, completion: 400 })).toBe(0.0004);
+  });
+  it("la cache sale del prompt, como en ia_registrar_uso", () => {
+    // 1M de prompt: 600K normales, 300K leídos de cache (0,01) y 100K escritos (0,125).
+    expect(costeUsdEstimado("claude-haiku-5-5", { prompt: 1_000_000, cached: 300_000, cacheWrite: 100_000, completion: 0 })).toBe(0.0755);
+  });
+  it("sin tarifa conocida en el panel: null (manda ia_precios)", () => {
+    expect(costeUsdEstimado("gpt-4.1-mini", { prompt: 10, completion: 10 })).toBeNull();
   });
 });

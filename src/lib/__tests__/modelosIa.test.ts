@@ -81,3 +81,22 @@ describe("modelos incompatibles con herramientas (20261107620000)", () => {
     expect(c.disponibles[0].compatible_motivo).toBe("x");
   });
 });
+
+describe("modelos de Anthropic (fase 1, 12/12/2026)", () => {
+  it("reconoce claude-haiku-5-5 con su precio y no lo ofrece en el selector de OpenAI", async () => {
+    const { MODELO_CLAUDE, proveedorDeModelo, tarifaConocida, esModeloDeChat } = await import("../modelosIa");
+    expect(MODELO_CLAUDE).toBe("claude-haiku-5-5");
+    expect(proveedorDeModelo("claude-haiku-5-5")).toBe("anthropic");
+    expect(proveedorDeModelo("gpt-4.1-mini")).toBe("openai");
+    expect(tarifaConocida("claude-haiku-5-5")).toMatchObject({ usd_por_m_input: 0.1, usd_por_m_output: 0.5 });
+    expect(tarifaConocida("gpt-4.1-mini")).toBeNull();
+    expect(esModeloDeChat("claude-haiku-5-5")).toBe(false);
+  });
+
+  it("un modelo de Claude en la tabla avisa de que va por el interruptor, no de que falta en OpenAI", () => {
+    const avisos = avisosFuncion(fn({ funcion: "traducir-contenido", modelo: "claude-haiku-5-5" }), []);
+    expect(avisos).toHaveLength(1);
+    expect(avisos[0]).toContain("IA_PROVEEDOR_TRADUCIR_CONTENIDO=anthropic");
+    expect(avisos[0]).not.toContain("cuenta de OpenAI");
+  });
+});

@@ -6,19 +6,29 @@
 //      código; con respaldo si el modelo elegido no existe.
 //    · Consumo: registrarUso (ia_uso), también si la llamada falla.
 //    · Respuesta en JSON (response_format json_object), tope de tokens y 45 s.
+//    · Proveedor (12/12/2026): OpenAI por defecto (el bucle de siempre); con
+//      IA_PROVEEDOR_PROCESAR_LOGS_WEB / IA_PROVEEDOR_RESUMEN_LOGS_WEB=anthropic,
+//      Claude Haiku 5.5 con el esquema de cada función (ver _shared/ia/); si
+//      Claude rechaza o da 429/5xx, vuelve a este bucle. Devuelve el mismo
+//      `texto` JSON, que interpreta quien llama.
 // ============================================================================
 
 import { claveOpenAI } from "../clave-openai.ts";
 import { configModeloFuncion, esErrorDeModelo, parametrosChat, type ClienteSupabase } from "../modelo-funcion.ts";
 import { AcumuladorUso, registrarUso } from "../registrar-uso-ia.ts";
-import type { MensajeChat } from "../../procesar-logs-web/ia.ts";
+import { ESQUEMA_INCIDENCIA, type MensajeChat } from "../../procesar-logs-web/ia.ts";
+import { ESQUEMA_RESUMEN } from "../../resumen-logs-web/resumen.ts";
+import { generarJson, separarSistema } from "../ia/cliente.ts";
+
+const ESQUEMAS = { "procesar-logs-web": ESQUEMA_INCIDENCIA, "resumen-logs-web": ESQUEMA_RESUMEN } as const;
 
 export const MODELO_LOGS = "gpt-4.1-mini";
 
 export function crearLlamadaIa(funcion: "procesar-logs-web" | "resumen-logs-web", cliente: ClienteSupabase, maxTokens = 1200) {
   const clave = claveOpenAI("otros");
   if (!clave) return null;
-  return async (mensajes: MensajeChat[], disparador = funcion): Promise<{ texto: string; modelo: string }> => {
+  // La llamada a OpenAI de siempre, sin cambios.
+  const llamarOpenAI = async (mensajes: MensajeChat[], disparador: string): Promise<{ texto: string; modelo: string }> => {
     const elegido = await configModeloFuncion(funcion, MODELO_LOGS, { cliente });
     const modelos = [elegido.modelo, ...(elegido.respaldo ? [elegido.respaldo] : [])];
     let ultimo: Error | null = null;
@@ -57,4 +67,14 @@ export function crearLlamadaIa(funcion: "procesar-logs-web" | "resumen-logs-web"
     }
     throw ultimo ?? new Error("Sin modelo de IA disponible");
   };
+  return (mensajes: MensajeChat[], disparador: string = funcion): Promise<{ texto: string; modelo: string }> =>
+    generarJson({
+      funcion,
+      ...separarSistema(mensajes),
+      esquema: ESQUEMAS[funcion],
+      maxTokens: Math.max(maxTokens * 4, 4000),
+      openai: () => llamarOpenAI(mensajes, disparador),
+      desdeClaude: (r) => ({ texto: r.texto, modelo: r.modelo }),
+      registro: { disparador },
+    });
 }
