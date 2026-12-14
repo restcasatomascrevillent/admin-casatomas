@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChipsSubnivel } from "@/components/panel/ChipsSubnivel";
-import { FiltrosAuditoria, sinBusquedaCorta } from "@/components/auditoria/FiltrosAuditoria";
+import {
+  FiltrosAuditoria,
+  sinBusquedaCorta,
+} from "@/components/auditoria/FiltrosAuditoria";
 import {
   CATEGORIA_PROCESOS,
   CategoriasAuditoria,
@@ -29,6 +32,7 @@ import { useAlturaDisponible } from "@/hooks/useAlturaDisponible";
 import { TablaEntradasAuditoria } from "@/components/auditoria/TablaEntradasAuditoria";
 import { VistaPorMes } from "@/components/auditoria/VistaPorMes";
 import { VistaPorDia } from "@/components/auditoria/VistaPorDia";
+import { LogsDrive } from "@/components/auditoria/LogsDrive";
 
 /**
  * Suelo (px) del alto de la página: por debajo (ventanas muy bajas, teclado
@@ -185,7 +189,8 @@ export default function SuperAdminAuditoria() {
     setPagina(0);
   };
   const elegirCategoria = (id: string) => {
-    if (id === CATEGORIA_PROCESOS) return filtroRapido(undefined, undefined, true);
+    if (id === CATEGORIA_PROCESOS)
+      return filtroRapido(undefined, undefined, true);
     const categoria = FILTROS_RAPIDOS.find((c) => c.id === id);
     if (categoria) filtroRapido(categoria.accion, categoria.tabla);
   };
@@ -224,9 +229,7 @@ export default function SuperAdminAuditoria() {
         <div className="flex shrink-0 items-center gap-3">
           <ScrollText className="h-6 w-6 shrink-0 text-destructive sm:h-8 sm:w-8" />
           <div className="min-w-0">
-            <h1 className="text-2xl font-bold text-foreground">
-              Auditoría
-            </h1>
+            <h1 className="text-2xl font-bold text-foreground">Auditoría</h1>
             <p className="hidden text-sm text-muted-foreground sm:block">
               Quién ha hecho qué en el panel, cuándo y desde qué dispositivo.
             </p>
@@ -243,35 +246,43 @@ export default function SuperAdminAuditoria() {
             restauradas.
           </p>
         )}
-        <FiltrosAuditoria
-          pendientes={filtrosPendientes}
-          activos={filtros}
-          tablas={tablas}
-          onChange={setFiltrosPendientes}
-          onAplicar={aplicarFiltros}
-          onLimpiar={limpiarFiltros}
-          onQuitar={quitarFiltros}
-          ocultarEnResumen={ocultarEnResumen}
-        />
+        {vista !== "logs" && (
+          <>
+            <FiltrosAuditoria
+              pendientes={filtrosPendientes}
+              activos={filtros}
+              tablas={tablas}
+              onChange={setFiltrosPendientes}
+              onAplicar={aplicarFiltros}
+              onLimpiar={limpiarFiltros}
+              onQuitar={quitarFiltros}
+              ocultarEnResumen={ocultarEnResumen}
+            />
 
-        <CategoriasAuditoria
-          categorias={FILTROS_RAPIDOS}
-          activa={categoriaActiva?.id}
-          procesos={procesosActivos}
-          onElegir={elegirCategoria}
-          descripcion={
-            procesosActivos
-              ? "Procesos automáticos del servidor y de la base de datos"
-              : (categoriaActiva?.descripcion ??
-                (filtros.origen === "sin_servidor"
-                  ? "Procesos del servidor ocultos"
-                  : "Filtros personalizados"))
-          }
-        />
+            <CategoriasAuditoria
+              categorias={FILTROS_RAPIDOS}
+              activa={categoriaActiva?.id}
+              procesos={procesosActivos}
+              onElegir={elegirCategoria}
+              descripcion={
+                procesosActivos
+                  ? "Procesos automáticos del servidor y de la base de datos"
+                  : (categoriaActiva?.descripcion ??
+                    (filtros.origen === "sin_servidor"
+                      ? "Procesos del servidor ocultos"
+                      : "Filtros personalizados"))
+              }
+            />
+          </>
+        )}
 
         {/* Conserva espacio para los registros incluso al desplegar los filtros. */}
         <Card className="flex min-h-48 min-w-0 flex-1 flex-col overflow-hidden">
-          <Tabs value={vista} onValueChange={setVista} className="flex min-h-0 flex-1 flex-col">
+          <Tabs
+            value={vista}
+            onValueChange={setVista}
+            className="flex min-h-0 flex-1 flex-col"
+          >
             <div className="flex shrink-0 items-center gap-2 border-b bg-muted/20 px-3 py-2 lg:px-4">
               <ChipsSubnivel
                 aria-label="Vista"
@@ -280,22 +291,28 @@ export default function SuperAdminAuditoria() {
                   { valor: "lista", etiqueta: "Lista" },
                   { valor: "dia", etiqueta: "Por día" },
                   { valor: "mes", etiqueta: "Por mes" },
+                  { valor: "logs", etiqueta: "Logs en Drive" },
                 ]}
               />
-              <Button
-                variant="ghost"
-                size="sm"
-                className="ml-auto h-9 shrink-0 gap-2 px-2.5 text-muted-foreground hover:text-foreground pointer-coarse:h-11 pointer-coarse:min-w-11"
-                onClick={actualizar}
-                aria-label="Actualizar"
-                title="Actualizar"
-              >
-                <RefreshCw
-                  className={cn("h-4 w-4", girando && "animate-spin motion-reduce:animate-none")}
-                  aria-hidden="true"
-                />
-                <span className="hidden sm:inline">Actualizar</span>
-              </Button>
+              {vista !== "logs" && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="ml-auto h-9 shrink-0 gap-2 px-2.5 text-muted-foreground hover:text-foreground pointer-coarse:h-11 pointer-coarse:min-w-11"
+                  onClick={actualizar}
+                  aria-label="Actualizar"
+                  title="Actualizar"
+                >
+                  <RefreshCw
+                    className={cn(
+                      "h-4 w-4",
+                      girando && "animate-spin motion-reduce:animate-none",
+                    )}
+                    aria-hidden="true"
+                  />
+                  <span className="hidden sm:inline">Actualizar</span>
+                </Button>
+              )}
             </div>
             <div
               ref={listaRef}
@@ -312,7 +329,10 @@ export default function SuperAdminAuditoria() {
                   </p>
                 ) : grupos.length === 0 ? (
                   <div className="flex flex-col items-center gap-2 px-4 py-12 text-center">
-                    <SearchX className="h-8 w-8 text-muted-foreground/60" aria-hidden="true" />
+                    <SearchX
+                      className="h-8 w-8 text-muted-foreground/60"
+                      aria-hidden="true"
+                    />
                     <p className="text-sm font-medium text-foreground">
                       No hay registros con estos filtros.
                     </p>
@@ -321,7 +341,12 @@ export default function SuperAdminAuditoria() {
                         <p className="text-sm text-muted-foreground">
                           Prueba con otra categoría o quita algún filtro.
                         </p>
-                        <Button variant="outline" size="sm" className="mt-1" onClick={limpiarFiltros}>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="mt-1"
+                          onClick={limpiarFiltros}
+                        >
                           Ver toda la actividad
                         </Button>
                       </>
@@ -356,13 +381,21 @@ export default function SuperAdminAuditoria() {
                   onToggleFila={alternarExpandida}
                 />
               </TabsContent>
+
+              <TabsContent value="logs" className="mt-0 p-3 lg:p-4">
+                {vista === "logs" && <LogsDrive />}
+              </TabsContent>
             </div>
             {vista === "lista" && !error && total > 0 && (
               <div className="flex shrink-0 items-center justify-between gap-3 border-t px-3 py-2 lg:px-4">
                 <p className="text-xs text-muted-foreground tabular-nums sm:text-sm">
-                  {primero.toLocaleString("es-ES")}–{ultimo.toLocaleString("es-ES")} de{" "}
+                  {primero.toLocaleString("es-ES")}–
+                  {ultimo.toLocaleString("es-ES")} de{" "}
                   {total.toLocaleString("es-ES")}
-                  <span className="hidden sm:inline"> registro{total === 1 ? "" : "s"}</span>
+                  <span className="hidden sm:inline">
+                    {" "}
+                    registro{total === 1 ? "" : "s"}
+                  </span>
                 </p>
                 {totalPaginas > 1 && (
                   <div className="flex items-center gap-1.5">

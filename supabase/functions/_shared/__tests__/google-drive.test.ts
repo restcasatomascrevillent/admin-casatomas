@@ -11,6 +11,7 @@ import {
   ClienteDrive,
   ErrorDrive,
   esIdDrive,
+  esPadreDrive,
   limpiarConfigGoogle,
   medidasJpeg,
   olvidarTokenDrive,
@@ -166,6 +167,13 @@ describe("carpetas, ficheros y miniaturas", () => {
 });
 
 describe("utilidades", () => {
+  it("esPadreDrive: un id o «root» (raíz de Mi unidad), nada más", () => {
+    expect(esPadreDrive("root")).toBe(true);
+    expect(esPadreDrive("1AbCdEfGhIj")).toBe(true);
+    expect(esPadreDrive("root' or '1'='1")).toBe(false);
+    expect(esPadreDrive("Root")).toBe(false);
+  });
+
   it("medidasJpeg lee el SOF; null si no es JPEG", () => {
     expect(medidasJpeg(jpegDe(1708, 2560))).toEqual({ ancho: 1708, alto: 2560 });
     expect(medidasJpeg(new Uint8Array([0x89, 0x50, 0x4e, 0x47]))).toBeNull();
