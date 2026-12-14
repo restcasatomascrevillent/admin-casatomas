@@ -62,6 +62,42 @@ export interface CentroModelos {
   historial: CambioModelo[];
 }
 
+// ─── Modelos fuera de OpenAI (12/12/2026, fase 1 de OpenAI → Anthropic) ─────
+// Claude no sale en la lista de OpenAI (`disponibles`) ni se elige en el
+// selector: se activa por función con el secreto IA_PROVEEDOR_<FUNCION>=anthropic
+// (supabase/functions/_shared/ia/). Aquí solo se reconoce y se le pone precio.
+
+export type ProveedorIa = "openai" | "anthropic";
+
+export interface TarifaModelo {
+  /** USD por millón de tokens. */
+  usd_por_m_input: number;
+  usd_por_m_output: number;
+  usd_por_m_cached: number | null;
+  usd_por_m_cache_write: number | null;
+}
+
+/** Modelo de Claude de las Edge Functions (ID exacto, sin fecha). */
+export const MODELO_CLAUDE = "claude-haiku-5-5";
+
+/**
+ * Tarifas de Anthropic (las mismas que siembra la migración
+ * 20261212100100_ia_uso_proveedor en ia_precios). Haiku 5.5: 0,10 $ / 0,50 $
+ * por millón con prompts de hasta 100K tokens; cache leída 0,1x y escrita 1,25x.
+ */
+export const TARIFAS_ANTHROPIC: Readonly<Record<string, TarifaModelo>> = {
+  [MODELO_CLAUDE]: { usd_por_m_input: 0.1, usd_por_m_output: 0.5, usd_por_m_cached: 0.01, usd_por_m_cache_write: 0.125 },
+};
+
+export function proveedorDeModelo(id: string | null | undefined): ProveedorIa {
+  return /^claude-/i.test((id ?? "").trim()) ? "anthropic" : "openai";
+}
+
+/** Tarifa que conoce el panel sin preguntar a la base de datos (hoy, solo Claude). */
+export function tarifaConocida(id: string | null | undefined): TarifaModelo | null {
+  return TARIFAS_ANTHROPIC[(id ?? "").trim()] ?? null;
+}
+
 const num = (v: unknown): number | null => (v == null || v === "" ? null : Number.isFinite(Number(v)) ? Number(v) : null);
 
 /** Normaliza el JSON de la RPC (numeric llega como texto). */
@@ -129,6 +165,10 @@ export function avisosFuncion(f: FuncionModelo, disponibles: ModeloDisponible[])
   const porId = new Map(disponibles.map((d) => [d.id, d]));
   for (const [m, etiqueta] of [[f.modelo, "El modelo"], [f.modelo_respaldo, "El respaldo"]] as const) {
     if (!m) continue;
+    if (proveedorDeModelo(m) === "anthropic") {
+      avisos.push(`${etiqueta} ${m} es de Anthropic: se activa con el secreto IA_PROVEEDOR_${f.funcion.toUpperCase().replace(/[^A-Z0-9]+/g, "_")}=anthropic, no desde esta lista.`);
+      continue;
+    }
     const d = porId.get(m);
     if (!d || d.retirado_en) avisos.push(`${etiqueta} ${m} ya no está en la cuenta de OpenAI.`);
     else if (d.usd_por_m_input == null) avisos.push(`${etiqueta} ${m} no tiene precio: su gasto sale sin datos.`);

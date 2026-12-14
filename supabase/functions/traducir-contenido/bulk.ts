@@ -23,8 +23,10 @@ const createClient = clienteConAuditoria(createClientBase, "traducir-contenido:b
 // así que no hay divergencia entre "traducir al crear" y "traducir en masa".
 import { createClient as createClientBase } from "https://esm.sh/@supabase/supabase-js@2";
 import { buildPromptSpec, normalizarAlergenos } from "./prompts.ts";
+import type { EsquemaJson } from "../_shared/ia/esquema.ts";
 
-type CallOpenAI = (system: string, user: string) => Promise<unknown>;
+// El tercer argumento es el esquema de salida para Claude (ver _shared/ia/).
+type CallOpenAI = (system: string, user: string, esquema?: EsquemaJson) => Promise<unknown>;
 
 interface BulkOptions {
   tablas?: string[];
@@ -120,10 +122,10 @@ export async function runBulkFill(options: BulkOptions) {
     if (options.dryRun) continue;
 
     for (const rawRow of pendientes) {
-      const row = rawRow as Record<string, unknown>;
+      const row = rawRow as unknown as Record<string, unknown>;
       try {
         const spec = buildPromptSpec(config.tipo, config.aDatos(row));
-        const respuesta = await options.callOpenAI(spec.system, spec.userMessage);
+        const respuesta = await options.callOpenAI(spec.system, spec.userMessage, spec.esquema);
         const columnas = spec.mapResponse(respuesta);
 
         const { error: updateError } = await supabase
