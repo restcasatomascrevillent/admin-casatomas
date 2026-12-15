@@ -107,6 +107,28 @@ describe("useAdminFeatureToggles", () => {
     expect(result.current.isEnabled("albaranes")).toBe(true);
   });
 
+  it("«En tu menú» y «Dar al equipo» se guardan con su clave propia, sin tocar el interruptor del equipo", async () => {
+    const { result } = renderHook(() => useAdminFeatureToggles());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    await act(async () => {
+      await result.current.setVisibleSuperAdmin("marketing", "Newsletter", false);
+    });
+    expect(h.upsert.mock.calls[0][0]).toEqual([
+      expect.objectContaining({ section_key: "superadmin:marketing", label: "Newsletter · menú del super admin", enabled: false }),
+    ]);
+    expect(result.current.isEnabled("superadmin:marketing")).toBe(false);
+    // RRSS hereda de Newsletter, no de «superadmin:marketing».
+    expect(result.current.isEnabled("rrss")).toBe(false);
+    expect(result.current.isEnabled("superadmin:rrss")).toBe(true);
+    await act(async () => {
+      await result.current.setDadoAlEquipo("resenas", "Reseñas Google", true);
+    });
+    expect(h.upsert.mock.calls[1][0]).toEqual([
+      expect.objectContaining({ section_key: "equipo:resenas", enabled: true }),
+    ]);
+    expect(result.current.toggles.some((t) => t.section_key === "equipo:resenas" && t.enabled)).toBe(true);
+  });
+
   it("si guardar falla, no cambia nada", async () => {
     h.upsert.mockResolvedValue({ error: { message: "permission denied" } });
     const { result } = renderHook(() => useAdminFeatureToggles());

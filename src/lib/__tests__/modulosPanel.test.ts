@@ -23,6 +23,7 @@ import {
   valorInterruptor,
 } from "@/lib/modulosPanel";
 import { OPCIONES_INICIO } from "@/lib/seccionInicio";
+import { MODULOS_SUPER_ADMIN_PARA_EQUIPO } from "@/lib/modulosSuperAdmin";
 import { CARGADORES_SECCION } from "@/lib/precargaSecciones";
 import { SECTIONS } from "@/hooks/useUserRole";
 
@@ -30,7 +31,11 @@ import { SECTIONS } from "@/hooks/useUserRole";
 const rutasApp = [...fuenteApp.matchAll(/<Route\s+path="([^"]+)"/g)].map((m) => m[1]);
 /** Las que pintan una página del panel para el equipo (`pagina(…)` o `paginaSinMarco(…)`). */
 const paginasEquipo = [...fuenteApp.matchAll(/<Route\s+path="([^"]+)"\s+element=\{pagina(?:SinMarco)?\(/g)].map((m) => m[1]);
-const rutasCatalogo = MODULOS_PANEL.flatMap((m) => m.rutas);
+const rutasCatalogo = [
+  ...MODULOS_PANEL.flatMap((m) => m.rutas),
+  // Módulos del Super Admin dados al equipo (15/12/2026): su ruta para el equipo también es del catálogo.
+  ...MODULOS_SUPER_ADMIN_PARA_EQUIPO.flatMap((m) => (m.equipo ? [m.equipo.ruta] : [])),
+];
 
 describe("catálogo completo: cada ruta de App.tsx está en un módulo o fuera con su motivo", () => {
   it("lee las rutas de App.tsx (si cambia la forma de escribirlas, hay que cambiar esta prueba)", () => {
