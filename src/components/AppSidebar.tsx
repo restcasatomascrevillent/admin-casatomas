@@ -26,6 +26,7 @@ import { useAdminFeatureToggles } from "@/hooks/useAdminFeatureToggles";
 import { IndicadorSubidasFacturas } from "@/components/facturas/IndicadorSubidasFacturas";
 import { BotonUsuarioMenu } from "@/components/cuenta/BotonUsuarioMenu";
 import { MODULOS_MENU, moduloActivo, tienePermisoModulo } from "@/lib/modulosPanel";
+import { MODULOS_SUPER_ADMIN_PARA_EQUIPO, claveVistaSuperAdmin, moduloDadoAlEquipo } from "@/lib/modulosSuperAdmin";
 
 // Las entradas del menú salen del catálogo de módulos (`lib/modulosPanel.ts`, 14/11/2026), en su orden:
 // el mismo que manda en Control del Panel y en las rutas. Cada una se ve si el usuario tiene alguno de
@@ -46,7 +47,7 @@ export function AppSidebar() {
   const currentPath = location.pathname;
   const { role, permissions, loading } = useUserRole();
   const { isSuperAdmin, loading: superAdminLoading } = useSuperAdmin();
-  const { isEnabled, loading: togglesLoading } = useAdminFeatureToggles();
+  const { isEnabled, toggles = [], loading: togglesLoading } = useAdminFeatureToggles();
 
   // También en sus subrutas: /facturas/ia (la IA a pantalla completa) sigue marcando «Facturas».
   const isActive = (path: string) => currentPath === path || (path !== "/" && currentPath.startsWith(`${path}/`));
@@ -64,6 +65,9 @@ export function AppSidebar() {
     if (loading || togglesLoading || superAdminLoading) return false;
     // Un módulo desactivado no lo ve el equipo; el super admin sí (marcado).
     if (!moduloActivo(modulo, isEnabled) && !isSuperAdmin) return false;
+    // El super admin elige en Control del Panel qué módulos ve en su menú (15/12/2026); la página se
+    // sigue abriendo con su dirección.
+    if (isSuperAdmin && !isEnabled(claveVistaSuperAdmin(modulo.clave))) return false;
     // Usuarios se configura por permisos como las demás desde el 06/11/2026 (antes, rol admin).
     // Ser "admin" ya no da acceso a todo lo demás: solo un super admin lo ve
     // todo pase lo que pase en la tabla de permisos.
@@ -75,6 +79,17 @@ export function AppSidebar() {
     conOrigen: modulo.conOrigen,
     desactivado: !moduloActivo(modulo, isEnabled),
   }));
+
+  // Módulos del Super Admin dados al equipo en Control del Panel (15/12/2026; hoy ninguno está preparado):
+  // salen al final, a quien tenga su permiso. El super admin ya los tiene en su menú del Super Admin.
+  if (!loading && !togglesLoading && !superAdminLoading && !isSuperAdmin) {
+    for (const modulo of MODULOS_SUPER_ADMIN_PARA_EQUIPO) {
+      if (!modulo.equipo || !moduloDadoAlEquipo(modulo, toggles)) continue;
+      const { seccion, ruta } = modulo.equipo;
+      if (!permissions.some((p) => p.section_key === seccion && p.can_view)) continue;
+      visibleItems.push({ title: modulo.nombre, url: ruta, icon: modulo.icono, conOrigen: undefined, desactivado: false });
+    }
+  }
 
   return (
     <Sidebar collapsible="icon">

@@ -89,6 +89,11 @@ describe("menú del equipo", () => {
     expect(menu()).toEqual(["/dashboard", "/reservas", "/marketing", "/rrss", "/facturas", "/peticiones", "/ayuda"]);
   });
 
+  it("lo que el super admin quita de SU menú no cambia el del equipo", () => {
+    h.apagados = ["superadmin:reservas", "superadmin:marketing"];
+    expect(menu()).toEqual(["/dashboard", "/reservas", "/marketing", "/rrss", "/facturas", "/peticiones", "/ayuda"]);
+  });
+
   it("RRSS apagado ya no se lleva Newsletter (antes compartían interruptor), y al revés", () => {
     h.apagados = ["rrss"];
     expect(menu()).toEqual(["/dashboard", "/reservas", "/marketing", "/facturas", "/peticiones", "/ayuda"]);
@@ -127,6 +132,19 @@ describe("menú del super admin", () => {
   beforeEach(() => {
     h.superAdmin = true;
     h.permisos = [];
+  });
+
+  it("los que quita de su menú en Control del Panel (15/12/2026) no le salen; al equipo no le cambia nada", () => {
+    h.apagados = ["superadmin:tienda", "superadmin:cheques"];
+    expect(menu()).toEqual([
+      "/dashboard", "/reservas", "/gestion-web", "/marketing", "/rrss", "/facturas", "/usuarios", "/peticiones", "/ayuda",
+    ]);
+  });
+
+  it("aunque lo quite de su menú, la página se le sigue abriendo con su dirección", () => {
+    h.apagados = ["superadmin:reservas"];
+    abrir("/reservas");
+    expect(screen.getByText("Página de Reservas")).toBeInTheDocument();
   });
 
   it("ve los módulos apagados, marcados «Desactivado para el equipo»; los demás, sin marca", () => {
