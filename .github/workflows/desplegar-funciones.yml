@@ -81,11 +81,11 @@ jobs:
             exit 1
           fi
           # Al guardarlo desde PowerShell se puede colar un salto de línea o un BOM.
-          SUPABASE_ACCESS_TOKEN="$(printf '%s' "$SUPABASE_ACCESS_TOKEN" | tr -d '[:space:]' | sed 's/^\xEF\xBB\xBF//')"
+          SUPABASE_ACCESS_TOKEN="$(printf '%s' "$SUPABASE_ACCESS_TOKEN" | tr -d '\000[:space:]' | sed 's/^\xEF\xBB\xBF//')"
           export SUPABASE_ACCESS_TOKEN
           case "$SUPABASE_ACCESS_TOKEN" in
             sbp_*) echo "Token de Supabase: empieza por sbp_, ${#SUPABASE_ACCESS_TOKEN} caracteres." ;;
-            *) echo "::error::SUPABASE_ACCESS_TOKEN no empieza por sbp_ (${#SUPABASE_ACCESS_TOKEN} caracteres): no es un token de acceso de Supabase (Account → Access Tokens)."; exit 1 ;;
+            *) echo "::error::SUPABASE_ACCESS_TOKEN no empieza por sbp_ (${#SUPABASE_ACCESS_TOKEN} caracteres, empieza por «${SUPABASE_ACCESS_TOKEN:0:3}…»): no es un token de acceso de Supabase (Account → Access Tokens)."; exit 1 ;;
           esac
           fallos=0
           for f in $FUNCIONES; do
