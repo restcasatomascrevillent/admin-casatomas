@@ -53,7 +53,7 @@ jobs:
 
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 2.105.0  # Fija: «latest» consulta la API de GitHub y a veces da rate limit. Desde la 2.10x pide confirmar: por eso el --yes.
 
       - name: Desplegar
         env:
@@ -80,6 +80,13 @@ jobs:
             echo "::error::Falta el secret SUPABASE_ACCESS_TOKEN."
             exit 1
           fi
+          # Al guardarlo desde PowerShell se puede colar un salto de línea o un BOM.
+          SUPABASE_ACCESS_TOKEN="$(printf '%s' "$SUPABASE_ACCESS_TOKEN" | tr -d '\000[:space:]' | sed 's/^\xEF\xBB\xBF//')"
+          export SUPABASE_ACCESS_TOKEN
+          case "$SUPABASE_ACCESS_TOKEN" in
+            sbp_*) echo "Token de Supabase: empieza por sbp_, ${#SUPABASE_ACCESS_TOKEN} caracteres." ;;
+            *) echo "::error::SUPABASE_ACCESS_TOKEN no empieza por sbp_ (${#SUPABASE_ACCESS_TOKEN} caracteres, empieza por «${SUPABASE_ACCESS_TOKEN:0:3}…»): no es un token de acceso de Supabase (Account → Access Tokens)."; exit 1 ;;
+          esac
           fallos=0
           for f in $FUNCIONES; do
             if ! printf '%s' "$f" | grep -Eq '^[a-z0-9][a-z0-9-]*$' || [ ! -f "supabase/functions/$f/index.ts" ]; then
@@ -88,7 +95,7 @@ jobs:
               continue
             fi
             echo "── $f → $DESTINO ($REF) desde $(git rev-parse --short HEAD)"
-            if supabase functions deploy "$f" --project-ref "$REF" --use-api; then
+            if supabase functions deploy "$f" --project-ref "$REF" --use-api --yes; then
               echo "   OK"
             else
               echo "::error::Falló el despliegue de $f."
