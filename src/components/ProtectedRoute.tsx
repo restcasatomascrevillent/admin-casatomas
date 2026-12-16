@@ -9,6 +9,7 @@ import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { esEntradaAlPanel, rutaDeInicio } from "@/lib/seccionInicio";
 import { destinoPermitido, moduloActivo, moduloDeRuta } from "@/lib/modulosPanel";
+import { moduloDadoAlEquipo, moduloSuperAdminDeRutaEquipo } from "@/lib/modulosSuperAdmin";
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
@@ -59,7 +60,7 @@ export const ProtectedRoute = ({ children, requiredSection }: ProtectedRouteProp
   const { isSuperAdmin, loading: superAdminLoading, verificado: superVerificado = true } = useSuperAdmin();
   // Módulos apagados en Control del Panel (14/11/2026): capa por encima de los permisos. Mientras no se sabe
   // (lectura en curso, sin red) se deja pasar, como con los permisos recordados: no se echa a nadie a ciegas.
-  const { isEnabled, loading: togglesLoading } = useAdminFeatureToggles();
+  const { isEnabled, toggles = [], loading: togglesLoading } = useAdminFeatureToggles();
   // Rol y permisos pueden venir de lo recordado en el dispositivo (09/11/2026, `lib/cachePermisos.ts`):
   // sirven para DEJAR PASAR al momento, pero no para echar a nadie hasta confirmarlos con el servidor
   // (un permiso recién dado no estaría en la copia).
@@ -82,10 +83,14 @@ export const ProtectedRoute = ({ children, requiredSection }: ProtectedRouteProp
   const enEntrada = !esMarco && esEntradaAlPanel(location.pathname, location.state) && inicioDecidido.current !== location.key;
   const esperandoInicio = enEntrada && seccionInicio === undefined && !verificado;
   // ¿Está apagado (y se sabe) el módulo de esta ruta? El super admin entra igual. El marco no decide.
-  const apagadoParaEquipo = (ruta: string) => {
+  // Un módulo del Super Admin preparado para el equipo (15/12/2026) solo se abre si se le ha dado en Control
+  // del Panel; sin dárselo cuenta como apagado.
+  const apagadoParaEquipo = (ruta: string): { nombre: string } | null => {
     if (isSuperAdmin || togglesLoading) return null;
     const modulo = moduloDeRuta(ruta);
-    return modulo && !moduloActivo(modulo, isEnabled) ? modulo : null;
+    if (modulo) return !moduloActivo(modulo, isEnabled) ? modulo : null;
+    const deSuperAdmin = moduloSuperAdminDeRutaEquipo(ruta);
+    return deSuperAdmin && !moduloDadoAlEquipo(deSuperAdmin, toggles) ? deSuperAdmin : null;
   };
   const moduloApagado = esMarco ? null : apagadoParaEquipo(location.pathname);
   const inicioElegido = enEntrada && !esperandoInicio ? rutaDeInicio(seccionInicio, permissions, isSuperAdmin) : null;

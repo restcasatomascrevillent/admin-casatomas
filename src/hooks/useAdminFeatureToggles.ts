@@ -10,6 +10,7 @@ import {
   type FilaToggle,
 } from "@/lib/precargaToggles";
 import { MODULOS_PANEL, valorInterruptor } from "@/lib/modulosPanel";
+import { claveDadoAlEquipo, claveVistaSuperAdmin } from "@/lib/modulosSuperAdmin";
 
 export type AdminFeatureToggle = FilaToggle;
 
@@ -69,7 +70,47 @@ export function useAdminFeatureToggles() {
     return true;
   };
 
+  /** Guarda una fila suelta (sin herederos) y avisa a todos los que miran. */
+  const guardarFila = async (sectionKey: string, etiqueta: string, valor: boolean, errorDe: string, ok: string) => {
+    const { data: userData } = await supabase.auth.getUser();
+    const updatedAt = new Date().toISOString();
+    const { error } = await supabase.from("admin_feature_toggles").upsert(
+      [{ section_key: sectionKey, label: etiqueta, enabled: valor, updated_at: updatedAt, updated_by: userData.user?.id }],
+      { onConflict: "section_key" },
+    );
+    if (error) {
+      toast.error(`Error al actualizar ${errorDe}: ` + mensajeUsuario(error, "inténtalo de nuevo"));
+      return false;
+    }
+    aplicarFilasToggles([{ section_key: sectionKey, label: etiqueta, enabled: valor, updated_at: updatedAt }]);
+    toast.success(ok);
+    return true;
+  };
+
+  /**
+   * ¿Sale el módulo en el menú del super admin? (15/12/2026). Se guarda en la misma tabla con la clave
+   * `superadmin:<clave>`; sin fila, sí. `clave` es la del módulo (del Admin Panel o del Super Admin).
+   */
+  const setVisibleSuperAdmin = (clave: string, label: string, visible: boolean) =>
+    guardarFila(
+      claveVistaSuperAdmin(clave),
+      `${label} · menú del super admin`,
+      visible,
+      "tu menú",
+      visible ? `«${label}» vuelve a salir en tu menú` : `«${label}» ya no sale en tu menú`,
+    );
+
+  /** Dar (o quitar) al equipo un módulo del Super Admin (`equipo:<clave>`; sin fila, no). */
+  const setDadoAlEquipo = (clave: string, label: string, dado: boolean) =>
+    guardarFila(
+      claveDadoAlEquipo(clave),
+      `${label} · dado al equipo`,
+      dado,
+      "el módulo",
+      dado ? `«${label}» dado al equipo` : `«${label}» ya no lo ve el equipo`,
+    );
+
   const refetch = useCallback(() => leerTogglesCompartidos(true), []);
 
-  return { toggles, loading, isEnabled, setEnabled, refetch };
+  return { toggles, loading, isEnabled, setEnabled, setVisibleSuperAdmin, setDadoAlEquipo, refetch };
 }
