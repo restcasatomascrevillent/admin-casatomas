@@ -417,3 +417,9 @@ verify_jwt = true
 # JWT de usuario + is_super_admin (exigirSuperAdmin). Ver supabase/functions/informes-mensuales/manejador.ts.
 [functions.informes-mensuales]
 verify_jwt = true
+
+# Logs semanales en Google Drive › LOGS › año › mes › semana (secretos GOOGLE_* de las facturas) y su
+# consulta desde Super Admin › Auditoría › Logs en Drive. La llama pg_cron (logs_drive_disparar,
+# x-ocr-secret) o el super admin con su JWT: pg_net no lleva JWT. Ver supabase/functions/logs-drive/manejador.ts.
+[functions.logs-drive]
+verify_jwt = false

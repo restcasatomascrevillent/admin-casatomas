@@ -50,6 +50,11 @@ export function esIdDrive(v: unknown): v is string {
   return typeof v === "string" && /^[A-Za-z0-9_-]{10,200}$/.test(v);
 }
 
+/** Carpeta padre aceptable: un id de Drive o «root» (la raíz de «Mi unidad» de la cuenta). */
+export function esPadreDrive(v: unknown): v is string {
+  return v === "root" || esIdDrive(v);
+}
+
 export type MotivoErrorDrive = "sin_config" | "token" | "no_encontrado" | "permiso" | "limite" | "red" | "respuesta";
 
 export class ErrorDrive extends Error {
@@ -215,7 +220,7 @@ export class ClienteDrive {
 
   /** Subcarpeta por nombre dentro de `padre` (null si no hay). */
   async buscarCarpeta(nombre: string, padre: string): Promise<string | null> {
-    if (!esIdDrive(padre)) throw new ErrorDrive("Id de carpeta no válido", "respuesta");
+    if (!esPadreDrive(padre)) throw new ErrorDrive("Id de carpeta no válido", "respuesta");
     const q = `name='${nombre.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}' and '${padre}' in parents and mimeType='${TIPO_CARPETA}' and trashed=false`;
     const j = await this.json<{ files?: Array<{ id: string }> }>(
       `${URL_DRIVE}/files?q=${encodeURIComponent(q)}&fields=${encodeURIComponent("files(id,name)")}&pageSize=10&supportsAllDrives=true&includeItemsFromAllDrives=true`,
@@ -268,11 +273,18 @@ export class ClienteDrive {
    * tope. `carpetas` = solo subcarpetas (por nombre); `imagenes` / `videos` = solo
    * ese tipo (los más recientes primero). Cada fichero trae `parents` para repartirlos.
    */
-  async listarHijos(padres: readonly string[], tipo: "carpetas" | "imagenes" | "videos", maximo = 2000): Promise<FicheroDrive[]> {
-    for (const p of padres) if (!esIdDrive(p)) throw new ErrorDrive("Id de carpeta no válido", "respuesta");
-    const filtro = tipo === "carpetas" ? `mimeType='${TIPO_CARPETA}'` : tipo === "videos" ? "mimeType contains 'video/'" : "mimeType contains 'image/'";
+  async listarHijos(padres: readonly string[], tipo: "carpetas" | "imagenes" | "videos" | "ficheros", maximo = 2000): Promise<FicheroDrive[]> {
+    for (const p of padres) if (!esPadreDrive(p)) throw new ErrorDrive("Id de carpeta no válido", "respuesta");
+    const filtro =
+      tipo === "carpetas"
+        ? `mimeType='${TIPO_CARPETA}'`
+        : tipo === "ficheros"
+          ? `mimeType!='${TIPO_CARPETA}'`
+          : tipo === "videos"
+            ? "mimeType contains 'video/'"
+            : "mimeType contains 'image/'";
     const campos = "nextPageToken,files(id,name,mimeType,size,createdTime,parents,thumbnailLink,imageMediaMetadata(width,height,rotation))";
-    const orden = tipo === "carpetas" ? "name" : "createdTime%20desc";
+    const orden = tipo === "carpetas" || tipo === "ficheros" ? "name" : "createdTime%20desc";
     const salida: FicheroDrive[] = [];
     for (let i = 0; i < padres.length && salida.length < maximo; i += 25) {
       const q = `(${padres.slice(i, i + 25).map((p) => `'${p}' in parents`).join(" or ")}) and trashed=false and ${filtro}`;
