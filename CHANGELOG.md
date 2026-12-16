@@ -2,6 +2,13 @@
 
 Publicaciones en producción de admin-casatomas. Cada entrada la escribe `scripts/release.mjs` al preparar la release y recoge solo los cambios incluidos en ella. La numeración 1.x empieza en 1.0.0; las versiones 0.N anteriores están en las Releases de GitHub.
 
+## [1.63.1] - 2026-12-16
+
+Objetivo: Arreglar el flujo «Desplegar Edge Functions» (--yes, versión fija de la CLI, token limpio) para subir a producción las funciones de la 1.63.0
+
+### Cambiado
+- Ci: desplegar-funciones confirma con --yes ([#409](https://github.com/restcasatomascrevillent/admin-casatomas/pull/409))
+
 ## [1.63.0] - 2026-12-14
 
 Objetivo: Claude en 5 funciones de IA (con vuelta a OpenAI), avisos de facturas solo reales y flujo para desplegar Edge Functions desde GitHub; incluye la 1.62.0 de Pablo (rappels)
