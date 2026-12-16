@@ -38,12 +38,12 @@ interface TarjetaCartaLateralProps {
 
 /**
  * Las fotos de carta son 3:4 (900×1200): botella al ~80 % del alto y ~25 % del ancho,
- * centrada sobre cartulina kraft. Igual que en la web (CartaVinos): marco 3:5 con
+ * centrada sobre el fondo crema. Igual que en la web (CartaVinos): marco 3:5 con
  * `object-cover`; con un marco igual o más estrecho que 3:4, `cover` solo recorta
- * cartulina de los lados, nunca la botella en alto. Las fotos antiguas (otras
+ * fondo de los lados, nunca la botella en alto. Las fotos antiguas (otras
  * proporciones) van enteras con `object-contain` sobre fondo oscuro.
  */
-const MARCO_CARTA = "aspect-[3/5] bg-[#cdae77]";
+const MARCO_CARTA = "aspect-[3/5] bg-[#f5eee0]";
 const MARCO_ANTIGUA = "aspect-[3/4] bg-[#1a1612]";
 
 /**

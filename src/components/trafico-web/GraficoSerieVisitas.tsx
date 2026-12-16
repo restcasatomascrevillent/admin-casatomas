@@ -166,11 +166,12 @@ export const GraficoSerieVisitas = memo(function GraficoSerieVisitas({ serie, te
   const conProyeccion = finProyeccion !== null && puntos.some((p) => p.fecha === hoy);
 
   return (
-    <Card variante="plana">
-      <CardHeader className="space-y-2 px-0 pb-3 pt-2 sm:pb-4">
+    <Card variante="plana" className="flex h-full min-h-0 flex-col">
+      <CardHeader className="shrink-0 space-y-2 px-0 pb-3 pt-2">
         <div className="space-y-1">
           <CardTitle className="text-sm font-medium sm:text-base">Visitas diarias</CardTitle>
-          <CardDescription className="text-xs">
+          {/* En el móvil sin la explicación (sin scroll, 10/12/2026): le deja el alto a la gráfica. */}
+          <CardDescription className="hidden text-xs sm:block">
             El rango habitual sale de los 8 mismos días de la semana anteriores; los días sin sincronizar quedan en blanco.
             {tendencia && !fiable && (
               <span className="text-amber-700 dark:text-amber-400"> Proyección poco fiable: menos de 14 días de datos.</span>
@@ -179,9 +180,9 @@ export const GraficoSerieVisitas = memo(function GraficoSerieVisitas({ serie, te
         </div>
         <Leyenda conProyeccion={conProyeccion} />
       </CardHeader>
-      <CardContent className="px-0 pb-4">
-        {/* Alto adaptado a la ventana: la gráfica entera cabe a 1280×711 sin scroll de la región (de 220 a 340 px). */}
-        <div style={{ height: "clamp(220px, calc(100dvh - 430px), 340px)" }} data-testid="grafico-visitas">
+      <CardContent className="min-h-0 flex-1 px-0 pb-2">
+        {/* Sin scroll (10/12/2026): la gráfica ocupa todo el alto que le deja su pestaña (suelo de 200 px). */}
+        <div className="h-full min-h-[200px]" data-testid="grafico-visitas">
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={puntos} margin={{ left: -10, right: 8, top: 18, bottom: 0 }}>
               {conProyeccion && (

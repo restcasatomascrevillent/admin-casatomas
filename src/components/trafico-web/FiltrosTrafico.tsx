@@ -12,9 +12,11 @@ interface FiltrosTraficoProps {
 
 export function FiltrosTrafico({ proyecto, onProyectoChange, dias, onDiasChange }: FiltrosTraficoProps) {
   return (
-    <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
+    // `contents` (10/12/2026, sin scroll): el selector de web y el de periodo son hijos directos de la fila de la página,
+    // que en el móvil pone las acciones al lado de la web y el periodo debajo (una fila menos).
+    <div className="contents">
       <Select value={proyecto} onValueChange={(v) => onProyectoChange(v as FiltroProyecto)}>
-        <SelectTrigger aria-label="Web" className="h-11 w-full sm:w-[200px]">
+        <SelectTrigger aria-label="Web" className="order-1 h-11 w-auto min-w-0 flex-1 sm:w-[200px] sm:flex-none">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -25,6 +27,7 @@ export function FiltrosTrafico({ proyecto, onProyectoChange, dias, onDiasChange 
       </Select>
       <SelectorSubrayado
         aria-label="Periodo"
+        className="order-3 w-full sm:order-2 sm:mr-auto sm:w-auto"
         valor={String(dias)}
         onCambio={(v) => onDiasChange(Number(v) as RangoDias)}
         opciones={RANGOS_DIAS.map((d) => ({ valor: String(d), etiqueta: `${d} días` }))}

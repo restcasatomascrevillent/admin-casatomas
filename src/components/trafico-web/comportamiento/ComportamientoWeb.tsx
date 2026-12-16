@@ -4,11 +4,14 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { TiraCifras } from "@/components/panel/TiraCifras";
+import { cn } from "@/lib/utils";
+import { BloquesUnoAUno } from "../BloquesUnoAUno";
 import { EstadoErrorCarga } from "@/components/EstadoErrorCarga";
 import { esSinMigracionLogs, useComportamiento, type Comportamiento, type Entorno } from "@/hooks/useLogsWeb";
 import { useSerieTrafico } from "@/hooks/useTraficoWeb";
 import { fmtDecimal1, fmtNumero, fmtPct, SIN_DATOS } from "../formato";
 import {
+  type ApartadoComportamiento,
   DEFINICIONES,
   DIAS_SEMANA_CORTOS,
   etapasEmbudo,
@@ -83,10 +86,9 @@ function Bloque({ titulo, definicion, children, className }: { titulo: string; d
   );
 }
 
-function Embudos({ c }: { c: Comportamiento }) {
-  return (
-    <div className="grid gap-4 md:grid-cols-2">
-      {c.embudos.map((e) => {
+/** `unoAUno` (Tráfico web): en el móvil, un embudo cada vez para que quepa sin scroll. */
+function Embudos({ c, unoAUno = false }: { c: Comportamiento; unoAUno?: boolean }) {
+  const bloques = c.embudos.map((e) => {
         const etapas = etapasEmbudo(e, e.operacion);
         const abandono = Math.max(e.inicio - e.fin, 0);
         return (
@@ -114,9 +116,9 @@ function Embudos({ c }: { c: Comportamiento }) {
             </p>
           </Bloque>
         );
-      })}
-    </div>
-  );
+  });
+  if (unoAUno) return <BloquesUnoAUno etiqueta="los embudos" className="grid gap-4 md:grid-cols-2" bloques={bloques} />;
+  return <div className="grid gap-4 md:grid-cols-2">{bloques}</div>;
 }
 
 function Horas({ c }: { c: Comportamiento }) {
@@ -151,14 +153,21 @@ export interface ComportamientoWebProps {
   incluirInternos?: boolean;
   /** Para Tráfico web: un aviso más corto arriba. */
   contexto?: "trafico" | "logs";
+  /**
+   * Solo un apartado (Tráfico web, 10/12/2026: «sin scroll»): cada uno cabe en la pantalla. Sin él (Logs) se pinta
+   * todo seguido, como siempre.
+   */
+  apartado?: ApartadoComportamiento;
 }
+
+
 
 /**
  * Estadísticas de comportamiento de un periodo (RPC web_comportamiento). La
  * cobertura se compara con las visitas de Vercel del mismo periodo (la misma
  * consulta que la serie de Tráfico web).
  */
-export function ComportamientoWeb({ desde, hasta, entorno, incluirInternos = false, contexto = "logs" }: ComportamientoWebProps) {
+export function ComportamientoWeb({ desde, hasta, entorno, incluirInternos = false, contexto = "logs", apartado }: ComportamientoWebProps) {
   const q = useComportamiento(desde, hasta, entorno, incluirInternos);
   const vercel = useSerieTrafico("casa-tomas-story", desde, hasta);
 
@@ -196,8 +205,7 @@ export function ComportamientoWeb({ desde, hasta, entorno, incluirInternos = fal
     .map(([tipo, nombre]) => ({ tipo, nombre, filas: c.contenidos.filter((x) => x.tipo === tipo) }))
     .filter((g) => g.filas.length > 0);
 
-  return (
-    <div className="space-y-5" data-testid="comportamiento-web">
+  const vistaResumen = (
       <div className="space-y-1">
         <TiraCifras
           cifras={[
@@ -228,34 +236,49 @@ export function ComportamientoWeb({ desde, hasta, entorno, incluirInternos = fal
           <p className="text-xs text-muted-foreground">{DEFINICIONES.sesiones}</p>
         )}
       </div>
-
-      <Embudos c={c} />
+  );
+  const vistaEmbudos = (
+      <>
+      <Embudos c={c} unoAUno={!!apartado} />
       <p className="-mt-3 text-xs text-muted-foreground">
         <Def definicion={DEFINICIONES.operacionesBd}>
           Referencia de la base de datos (todos los visitantes): {c.operaciones_bd.reservas_web} solicitudes de reserva web ·{" "}
           {c.operaciones_bd.reservas_confirmadas} confirmadas por el restaurante · {c.operaciones_bd.cheques_web} cheques pagados
         </Def>
       </p>
-
-      <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-        <Bloque titulo="Páginas más vistas">
+      </>
+  );
+  const bPaginas = (
+        <Bloque key="bPaginas" titulo="Páginas más vistas">
           <Barras filas={c.paginas.slice(0, 8).map((p) => ({ clave: p.ruta, etiqueta: p.ruta, valor: p.vistas, detalle: `${fmtDecimal1(p.tiempo_medio_s)} s · scroll ${fmtDecimal1(p.scroll_medio)} %` }))} />
         </Bloque>
+  );
+  const bInteres = (
+      <>
         {contenidosPorTipo.slice(0, 4).map((g) => (
           <Bloque key={g.tipo} titulo={`${g.nombre} con más interés`}>
             <Barras filas={g.filas.slice(0, 6).map((f) => ({ clave: f.objetivo, etiqueta: f.objetivo, valor: f.n, detalle: `${f.sesiones} ses.` }))} />
           </Bloque>
         ))}
-        <Bloque titulo="Botones y enlaces más usados">
+      </>
+  );
+  const bClics = (
+        <Bloque key="bClics" titulo="Botones y enlaces más usados">
           <Barras filas={c.clics.slice(0, 8).map((f) => ({ clave: `${f.tipo}-${f.objetivo}-${f.accion}`, etiqueta: f.tipo === "contacto" ? `${NOMBRE_CONTACTO[f.accion ?? ""] ?? f.accion}: ${f.objetivo}` : f.objetivo, valor: f.n, detalle: `${f.sesiones} ses.` }))} />
         </Bloque>
-        <Bloque titulo="Contacto (clics, no llamadas confirmadas)">
+  );
+  const bContacto = (
+        <Bloque key="bContacto" titulo="Contacto (clics, no llamadas confirmadas)">
           <Barras filas={c.contactos.map((f) => ({ clave: f.accion, etiqueta: NOMBRE_CONTACTO[f.accion] ?? f.accion, valor: f.n, detalle: `${f.sesiones} ses.` }))} />
         </Bloque>
-        <Bloque titulo="Procedencia" definicion={DEFINICIONES.procedencia}>
+  );
+  const bProcedencia = (
+        <Bloque key="bProcedencia" titulo="Procedencia" definicion={DEFINICIONES.procedencia}>
           <Barras filas={c.origenes.map((o) => ({ clave: o.origen_tipo, etiqueta: NOMBRE_ORIGEN[o.origen_tipo] ?? o.origen_tipo, valor: o.sesiones, detalle: `${fmtPct(tasa(o.sesiones_con_conversion, o.sesiones))} convierte` }))} />
         </Bloque>
-        <Bloque titulo="Campañas y QR identificables">
+  );
+  const bCampanas = (
+        <Bloque key="bCampanas" titulo="Campañas y QR identificables">
           <Barras
             vacio="Ninguna visita con ?qr= o utm_* en el periodo"
             filas={c.campanas.filter((x) => x.origen_tipo === "campana" || x.origen_tipo === "qr").map((x) => ({
@@ -264,11 +287,17 @@ export function ComportamientoWeb({ desde, hasta, entorno, incluirInternos = fal
             }))}
           />
         </Bloque>
-        <Bloque titulo="Dispositivos">
+  );
+  const bDispositivos = (
+        <Bloque key="bDispositivos" titulo="Dispositivos">
           <Barras filas={c.dispositivos.map((d) => ({ clave: d.dispositivo, etiqueta: NOMBRE_DISPOSITIVO[d.dispositivo] ?? d.dispositivo, valor: d.sesiones, detalle: `${fmtPct(tasa(d.sesiones_con_conversion, d.sesiones))} convierte` }))} />
         </Bloque>
-        <Horas c={c} />
-        <Bloque titulo="Tiempo de actividad por sesión" definicion={DEFINICIONES.tiempoActivo}>
+  );
+  const bHoras = (
+        <Horas key="bHoras" c={c} />
+  );
+  const bTiempo = (
+        <Bloque key="bTiempo" titulo="Tiempo de actividad por sesión" definicion={DEFINICIONES.tiempoActivo}>
           <Barras filas={[
             { clave: "a", etiqueta: "Menos de 10 s", valor: c.tiempo.menos_10s },
             { clave: "b", etiqueta: "10 s – 1 min", valor: c.tiempo.de_10s_a_1m },
@@ -276,7 +305,9 @@ export function ComportamientoWeb({ desde, hasta, entorno, incluirInternos = fal
             { clave: "d", etiqueta: "Más de 3 min", valor: c.tiempo.mas_3m },
           ]} />
         </Bloque>
-        <Bloque titulo="Profundidad de scroll por página vista" definicion={DEFINICIONES.scroll}>
+  );
+  const bScroll = (
+        <Bloque key="bScroll" titulo="Profundidad de scroll por página vista" definicion={DEFINICIONES.scroll}>
           <Barras filas={[
             { clave: "a", etiqueta: "Menos del 25 %", valor: c.scroll.hasta_25 },
             { clave: "b", etiqueta: "25 – 50 %", valor: c.scroll.de_25_a_50 },
@@ -284,27 +315,90 @@ export function ComportamientoWeb({ desde, hasta, entorno, incluirInternos = fal
             { clave: "d", etiqueta: "75 – 100 %", valor: c.scroll.de_75_a_100 },
           ]} />
         </Bloque>
-        <Bloque titulo="Recorridos frecuentes (3 primeras páginas)">
+  );
+  const bRecorridos = (
+        <Bloque key="bRecorridos" titulo="Recorridos frecuentes (3 primeras páginas)">
           <Barras filas={c.recorridos.map((x) => ({ clave: x.recorrido, etiqueta: x.recorrido, valor: x.sesiones }))} />
         </Bloque>
-        <Bloque titulo="Últimas páginas observadas" definicion={DEFINICIONES.ultimaPagina}>
+  );
+  const bUltimas = (
+        <Bloque key="bUltimas" titulo="Últimas páginas observadas" definicion={DEFINICIONES.ultimaPagina}>
           <Barras filas={c.ultimas_paginas.map((x) => ({ clave: x.ruta, etiqueta: x.ruta, valor: x.sesiones }))} />
         </Bloque>
-        <Bloque titulo="Búsquedas y filtros de la carta">
+  );
+  const bBusquedas = (
+        <Bloque key="bBusquedas" titulo="Búsquedas y filtros de la carta">
           <p className="mb-2 text-xs text-muted-foreground">
             {c.busquedas.total} búsquedas en {c.busquedas.sesiones} sesiones · {c.busquedas.sin_resultados} sin resultados (el texto buscado no se guarda)
           </p>
           <Barras filas={c.filtros.slice(0, 6).map((f) => ({ clave: `${f.objetivo}-${f.accion}`, etiqueta: f.objetivo, valor: f.n }))} />
         </Bloque>
-        <Bloque titulo="Errores por página">
+  );
+  const bErrRuta = (
+        <Bloque key="bErrRuta" titulo="Errores por página">
           <Barras vacio="Sin errores en las sesiones del periodo" filas={c.errores_por_ruta.slice(0, 8).map((e) => ({ clave: `${e.ruta}-${e.tipo}`, etiqueta: `${e.ruta} · ${e.tipo.replace("error_", "")}`, valor: e.n, detalle: `${e.sesiones} ses.` }))} />
         </Bloque>
-        <Bloque titulo="Errores por operación">
+  );
+  const bErrOp = (
+        <Bloque key="bErrOp" titulo="Errores por operación">
           <Barras vacio="Sin peticiones fallidas ni rechazos" filas={c.errores_por_operacion.map((e) => ({ clave: e.operacion, etiqueta: e.operacion, valor: e.n, detalle: `${e.sesiones} ses.` }))} />
         </Bloque>
-        <Bloque titulo="Formularios">
+  );
+  const bFormularios = (
+        <Bloque key="bFormularios" titulo="Formularios">
           <Barras filas={c.formularios.map((f) => ({ clave: f.objetivo, etiqueta: f.objetivo, valor: f.inicios, detalle: `${f.envios} envíos · ${f.abandonos} abandonos est. · ${f.errores_validacion} errores de validación` }))} />
         </Bloque>
+  );
+
+  if (apartado) {
+    if (apartado === "resumen") return <div data-testid="comportamiento-web">{vistaResumen}</div>;
+    if (apartado === "embudos") return <div className="space-y-5" data-testid="comportamiento-web">{vistaEmbudos}</div>;
+    if (apartado === "interes") {
+      const n = Math.min(contenidosPorTipo.length, 4);
+      return (
+        <div data-testid="comportamiento-web" className={cn("grid gap-5 md:grid-cols-2", n >= 3 && "lg:grid-cols-3", n >= 4 && "xl:grid-cols-4")}>
+          {n === 0 ? <p className="py-3 text-sm italic text-muted-foreground">{SIN_DATOS}</p> : bInteres}
+        </div>
+      );
+    }
+    const grupos: Record<Exclude<ApartadoComportamiento, "resumen" | "embudos" | "interes">, ReactNode[]> = {
+      paginas: [bPaginas, bRecorridos, bUltimas],
+      clics: [bClics, bContacto, bBusquedas],
+      origen: [bProcedencia, bCampanas, bDispositivos],
+      uso: [bHoras, bTiempo, bScroll],
+      errores: [bErrRuta, bErrOp, bFormularios],
+    };
+    return (
+      <BloquesUnoAUno
+        etiqueta="los bloques del apartado"
+        className="grid gap-5 md:grid-cols-2 lg:grid-cols-3"
+        data-testid="comportamiento-web"
+        bloques={grupos[apartado]}
+      />
+    );
+  }
+
+  return (
+    <div className="space-y-5" data-testid="comportamiento-web">
+      {vistaResumen}
+      {vistaEmbudos}
+      <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+        {bPaginas}
+        {bInteres}
+        {bClics}
+        {bContacto}
+        {bProcedencia}
+        {bCampanas}
+        {bDispositivos}
+        {bHoras}
+        {bTiempo}
+        {bScroll}
+        {bRecorridos}
+        {bUltimas}
+        {bBusquedas}
+        {bErrRuta}
+        {bErrOp}
+        {bFormularios}
       </div>
     </div>
   );

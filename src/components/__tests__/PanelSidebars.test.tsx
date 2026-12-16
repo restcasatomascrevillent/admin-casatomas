@@ -13,6 +13,7 @@ const h = vi.hoisted(() => ({
   user: null as null | Record<string, unknown>,
   role: "admin" as string | null,
   isSuperAdmin: true,
+  apagados: [] as string[],
 }));
 // Entorno del build (VERSION_APP): sin tocar, el de los tests («local»); un test lo pone en
 // «produccion» para comprobar que la Tienda sale también allí. Getter: se lee al usarlo.
@@ -43,7 +44,7 @@ vi.mock("@/hooks/useSuperAdmin", () => ({
   useSuperAdmin: () => ({ isSuperAdmin: h.isSuperAdmin, loading: false }),
 }));
 vi.mock("@/hooks/useAdminFeatureToggles", () => ({
-  useAdminFeatureToggles: () => ({ isEnabled: () => true, loading: false }),
+  useAdminFeatureToggles: () => ({ isEnabled: (k: string) => !h.apagados.includes(k), loading: false }),
 }));
 vi.mock("@/components/facturas/IndicadorSubidasFacturas", () => ({
   IndicadorSubidasFacturas: () => null,
@@ -66,6 +67,7 @@ beforeEach(() => {
   };
   h.role = "admin";
   h.isSuperAdmin = true;
+  h.apagados = [];
   localStorage.clear();
 });
 
@@ -429,5 +431,43 @@ describe("menú del panel normal · «Nueva petición» (13/11/2026)", () => {
     const nombres = screen.getAllByRole("link").map((l) => l.getAttribute("aria-label"));
     expect(nombres.indexOf("Ayuda")).toBe(nombres.indexOf("Nueva petición") + 1);
     expect(nombres).toContain("Reservas");
+  });
+});
+
+describe("menú del Super Admin: los módulos que quitas en Control del Panel (15/12/2026)", () => {
+  const enlaces = () => screen.getAllByRole("link").map((a) => a.getAttribute("href"));
+  const pintar = () =>
+    render(
+      <MemoryRouter initialEntries={["/super-admin"]}>
+        <SidebarProvider>
+          <SuperAdminSidebar />
+        </SidebarProvider>
+      </MemoryRouter>,
+    );
+
+  it("sin quitar nada, todos (con «Más módulos» abajo)", () => {
+    pintar();
+    expect(enlaces()).toEqual(expect.arrayContaining(["/super-admin", "/super-admin/logs", "/super-admin/gestor-gasto"]));
+    expect(screen.getByText("Más módulos")).toBeInTheDocument();
+  });
+
+  it("los quitados no salen; un grupo vacío desaparece, y «Más módulos» también", () => {
+    h.apagados = [
+      "superadmin:logs",
+      "superadmin:gestor_gasto",
+      "superadmin:servicios",
+      "superadmin:ecommerce",
+      "superadmin:asistente_telefonico",
+      "superadmin:espacios",
+      "superadmin:bot_web",
+      // Control del Panel no se puede quitar.
+      "superadmin:control_panel",
+    ];
+    pintar();
+    expect(enlaces()).not.toContain("/super-admin/logs");
+    expect(enlaces()).toContain("/super-admin");
+    expect(enlaces()).toContain("/super-admin/trafico-web");
+    expect(screen.queryByText("Costes")).toBeNull();
+    expect(screen.queryByText("Más módulos")).toBeNull();
   });
 });

@@ -36,8 +36,15 @@ describe("SeccionVideoPlato · fondo del vídeo hacia fuera («Mandar a un dispo
     );
     expect(onTemaChange).toHaveBeenLastCalledWith("carbon");
     expect(screen.getByRole("button", { name: /Fondo Carbón cálido/ })).toHaveAttribute("aria-pressed", "true");
-    fireEvent.click(screen.getByRole("button", { name: /Fondo Champán/ }));
-    expect(onTemaChange).toHaveBeenLastCalledWith("champan");
+    fireEvent.click(screen.getByRole("button", { name: /Fondo Azul Casa Tomás/ }));
+    expect(onTemaChange).toHaveBeenLastCalledWith("azul");
+  });
+
+  it("platos: ofrece Blanco y Azul Casa Tomás (y no los fondos de los vinos)", () => {
+    render(<SeccionVideoPlato video={video} columnaDisponible temaFoto="blanco" />);
+    expect(screen.getByRole("button", { name: /Fondo Blanco/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: /Fondo Azul Casa Tomás/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Fondo Champán/ })).toBeNull();
   });
 
   it("sin vídeo propone el fondo de la foto", () => {

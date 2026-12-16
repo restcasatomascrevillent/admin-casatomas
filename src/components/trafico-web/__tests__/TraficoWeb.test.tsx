@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import type { ReactNode } from "react";
@@ -146,11 +146,17 @@ describe("TraficoWeb", () => {
 
     expect(await screen.findByText("Pocos datos todavía")).toBeInTheDocument();
     expect(screen.getByText("60")).toBeInTheDocument(); // total visitas 10+11+12+13+14
-    expect(screen.getByText("ESTIMACIÓN")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /ver uso en vercel/i })).toHaveAttribute("target", "_blank");
     // Visitantes NULL y proyección FDT NULL → "sin datos", nunca 0
     expect(screen.getAllByText(/sin datos/).length).toBeGreaterThan(0);
     // Badge del KPI de tendencia (el texto se parte en varios nodos: "poco fiable (", "5", " días)")
     expect(screen.getAllByText(/poco fiable/).length).toBeGreaterThanOrEqual(2);
+
+    // Sin scroll (10/12/2026): un bloque cada vez. La transferencia está en su pestaña.
+    expect(screen.queryByText("ESTIMACIÓN")).not.toBeInTheDocument();
+    const pestana = screen.getByRole("tab", { name: "Transferencia" });
+    fireEvent.mouseDown(pestana, { button: 0, ctrlKey: false });
+    fireEvent.click(pestana);
+    expect(await screen.findByText("ESTIMACIÓN")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /ver uso en vercel/i })).toHaveAttribute("target", "_blank");
   });
 });
