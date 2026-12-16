@@ -51,6 +51,19 @@ export interface TemaFondo {
  * y desaturado hacia una cartulina kraft dorada.
  */
 export const TEMAS = {
+  /**
+   * Crema (16/12/2026, elegido por el dueño entre 6 fondos y 3 cremas): beige
+   * crema muy claro. Fondo por defecto de vinos y bebidas.
+   */
+  crema: {
+    nombre: "Crema",
+    fondo: ["#f5eee0", "#ece3d0"],
+    vineta: "rgba(95, 78, 50, 0.08)",
+    ruido: 3,
+    contorno: "rgba(80, 62, 35, 0.14)",
+    radioContorno: 16,
+    sombra: [82, 66, 40, 0.38],
+  },
   /** Dorado cartulina: kraft dorado mate, cálido, no metálico. */
   cartulina: {
     nombre: "Dorado cartulina",
@@ -140,7 +153,7 @@ export const TEMAS = {
 export type NombreTema = keyof typeof TEMAS;
 
 /** Fondo de la carta de vinos y bebidas. Cambiar AQUÍ para cambiarlo en todas sus fotos nuevas (platos: FONDO_PLATO). */
-export const FONDO_ACTIVO: NombreTema = "cartulina";
+export const FONDO_ACTIVO: NombreTema = "crema";
 
 /** Fondo por defecto de las fotos (y vídeos) de PLATOS: blanco; el azul, como opción (12/12/2026). */
 export const FONDO_PLATO: NombreTema = "blanco";
