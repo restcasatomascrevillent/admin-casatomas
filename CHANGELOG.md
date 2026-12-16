@@ -2,6 +2,19 @@
 
 Publicaciones en producción de admin-casatomas. Cada entrada la escribe `scripts/release.mjs` al preparar la release y recoge solo los cambios incluidos en ella. La numeración 1.x empieza en 1.0.0; las versiones 0.N anteriores están en las Releases de GitHub.
 
+## [1.64.0] - 2026-12-16
+
+Objetivo: Release conjunta: logs en Drive, módulos por rol, vinos en crema, platos sin cortes y Tráfico web sin scroll
+
+### Añadido
+- Carta: fondo Blanco por defecto en fotos de platos, Azul como opción ([#402](https://github.com/restcasatomascrevillent/admin-casatomas/pull/402))
+- Auditoria: logs semanales en Google Drive desde Auditoría ([#411](https://github.com/restcasatomascrevillent/admin-casatomas/pull/411))
+- Control-panel: elegir qué módulos ve el equipo y cuáles ves tú en cada menú ([#412](https://github.com/restcasatomascrevillent/admin-casatomas/pull/412))
+- Carta: fondo «Crema» por defecto en las fotos de vinos y bebidas ([#413](https://github.com/restcasatomascrevillent/admin-casatomas/pull/413))
+
+### Cambiado
+- Trafico-web: sin scroll vertical ni lateral (pestañas y tablas paginadas) ([#383](https://github.com/restcasatomascrevillent/admin-casatomas/pull/383))
+
 ## [1.63.1] - 2026-12-16
 
 Objetivo: Arreglar el flujo «Desplegar Edge Functions» (--yes, versión fija de la CLI, token limpio) para subir a producción las funciones de la 1.63.0
