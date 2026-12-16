@@ -19,6 +19,7 @@ import type { AnalisisIa, EntradaTicket } from "./ticket.ts";
 import { causaDeIncidencia, datosClave, describirEvento, objetivosAfectados } from "./ticket.ts";
 import { sanearPila, sanearTexto } from "../_shared/logs-web/saneado.ts";
 import { quitarHashVite } from "../_shared/logs-web/huella.ts";
+import { enumTexto, lista as listaEsquema, listaDeTextos, objeto, texto } from "../_shared/ia/esquema.ts";
 
 export interface MensajeChat {
   role: "system" | "user";
@@ -37,6 +38,17 @@ Reglas obligatorias:
 - Escribe en español, frases cortas.
 Responde SOLO con un objeto JSON con estas claves:
 {"impacto": string, "hechos_observados": string[], "hipotesis": [{"texto": string, "confianza": "baja"|"media"|"alta"}], "pasos_reproduccion": string[], "propuesta": string[], "validacion": string[], "falta_contexto": string[]}`;
+
+/** La misma forma que pide SISTEMA_INCIDENCIA, como esquema para Claude (_shared/ia/). */
+export const ESQUEMA_INCIDENCIA = objeto({
+  impacto: texto(),
+  hechos_observados: listaDeTextos(),
+  hipotesis: listaEsquema(objeto({ texto: texto(), confianza: enumTexto(["baja", "media", "alta"]) })),
+  pasos_reproduccion: listaDeTextos(),
+  propuesta: listaDeTextos(),
+  validacion: listaDeTextos(),
+  falta_contexto: listaDeTextos(),
+});
 
 /** Datos que ve la IA (todo saneado y acotado). */
 export function datosParaIa(entrada: EntradaTicket): Record<string, unknown> {

@@ -52,6 +52,8 @@ import {
   systemPrompt,
   TOOLS,
 } from "./herramientas.ts";
+import { bloqueRappel, esConsultaDePrecio, preciosDeResultado, type BloqueRappel } from "./rappel.ts";
+import { apuntarConsulta, consultaRepetida, esPreguntaDePrecio, notaSinProveedor, nuevoConsultado, productoARescatar, proveedorNombrado, type Consultado } from "./rescate.ts";
 
 const OPENAI = "https://api.openai.com/v1";
 export const MAX_PASOS = 6;
@@ -67,6 +69,7 @@ export const MAX_TOOL_CALLS_POR_RONDA = 4;    // corta el fan-out que el prompt 
 export const MAX_TOKENS_RESPUESTA = 800;      // el prompt pide 6 lineas; 800 sobra
 export const TIMEOUT_RESPALDO_SEMANTICO_MS = 6_000;  // tope del embedding de sugerencias de un «no hay»
 export const MARGEN_REINTENTO_MS = 30_000;     // tiempo minimo que debe quedar para reintentar una consulta cortada
+export const MARGEN_RAPPEL_MS = 5_000;          // tiempo minimo que debe quedar para mirar los rappels del proveedor
 export const MAX_TOKENS_PRESUPUESTO = 2_500;   // con un presupuesto adjunto la respuesta es una tabla de hasta 40 filas
 
 // deno-lint-ignore no-explicit-any
@@ -178,6 +181,8 @@ interface Ctx {
   presupuestoId?: string | null;
   /** Descuento de la última comparación de esa tarifa en el hilo (null = aún no se comparó): decide si va la tabla. */
   comparacionPrevia?: DescuentoPedido | null;
+  /** Lo ya consultado en esta petición: no se repite (rescate.ts). */
+  consultado: Consultado;
 }
 
 // ─── Hilo de la conversación (11/11/2026) ────────────────────────────────────
@@ -600,9 +605,39 @@ async function referenciasVariacion(data: any, supabase: Cliente): Promise<DocRe
  * (buscar_productos_texto_agente): si encuentra algo, no se paga la llamada
  * de embeddings. La semantica queda como respaldo.
  */
+/** Resultado «no hay» (o con error) de una RPC del agente. */
+// deno-lint-ignore no-explicit-any
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const sinDatos = (data: any): boolean =>
+  !data || typeof data !== "object" || (!Array.isArray(data) && (data.sin_datos === true || data.error !== undefined));
+
+/**
+ * Rappels vigentes de los proveedores del resultado de una consulta de precio
+ * (rappels_agente, migración 20261230100000): las frases «si se cumple el rappel
+ * te saldría a…» ya calculadas. Es un extra: sin migrar, sin rappels, sin tiempo
+ * o con cualquier fallo se contesta sin él.
+ */
+async function rappelDeResultado(rpc: string, data: unknown, supabase: Cliente, ctx: Ctx): Promise<BloqueRappel | null> {
+  if (!esConsultaDePrecio(rpc) || ctx.deadline - Date.now() < MARGEN_RAPPEL_MS) return null;
+  const { precios, producto } = preciosDeResultado(data);
+  if (precios.length === 0) return null;
+  try {
+    const r = await supabase.rpc("rappels_agente", {
+      p_proveedores: precios.map((p) => p.proveedor), p_producto: producto, p_hoy: null, p_solo_vigentes: true,
+    });
+    return r?.error ? null : bloqueRappel(precios, r?.data);
+  } catch (e) {
+    console.warn("[chat-facturas] rappels no disponibles:", e instanceof Error ? e.message : e);
+    return null;
+  }
+}
+
 // deno-lint-ignore no-explicit-any
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function ejecutarTool(nombre: string, args: any, supabase: Cliente, ctx: Ctx): Promise<ResultadoTool> {
+  // Lo ya consultado en esta respuesta no se vuelve a pedir («más barato» costaba una consulta por proveedor).
+  const repetida = consultaRepetida(nombre, args, ctx.pregunta, ctx.consultado);
+  if (repetida) return { fallo: false, contenido: JSON.stringify(repetida) };
   try {
     // Asociacion del texto (familia, producto, formato: 20261107100000). Si la
     // RPC falla (BD sin migrar) se sigue sin ella (lista corta de bebidas).
@@ -637,6 +672,13 @@ async function ejecutarTool(nombre: string, args: any, supabase: Cliente, ctx: C
       }
       if (r.error) throw r.error;
       data = r.data;
+      // Proveedor que la pregunta no nombra (el modelo lo arrastra de la anterior) y sin compras: se busca en todos.
+      if (ll.rpc === "compras_producto_agente" && typeof ll.params.p_proveedor === "string" && sinDatos(data)
+          && !proveedorNombrado(ll.params.p_proveedor, ctx.pregunta)) {
+        const { p_proveedor: arrastrado, ...sinProveedor } = ll.params;
+        const rs = await supabase.rpc(ll.rpc, sinProveedor);
+        if (!rs.error && rs.data) { data = rs.data; ll = { ...ll, params: sinProveedor, nota: notaSinProveedor(String(arrastrado)) }; }
+      }
       if (tarifa && !guardada) await guardarComparacion(supabase, tarifa, claveTarifa, data);
       // historial_precios / grafico_precio sin ninguna compra: antes de decir «no hay» se busca
       // como compras_producto (abreviaturas, erratas, sugerencias por texto y por significado).
@@ -724,8 +766,12 @@ async function ejecutarTool(nombre: string, args: any, supabase: Cliente, ctx: C
 
     // El vino de la carta, lo primero que lee el modelo (antes que las notas de la consulta).
     let anotado = anotarRuta(ll, data);
+    // Precio de un producto: debajo, a cuánto saldría con el rappel de ese proveedor (si tiene alguno).
+    const rappel = await rappelDeResultado(ll.rpc, data, supabase, ctx);
+    if (rappel && anotado && typeof anotado === "object" && !Array.isArray(anotado)) anotado = { rappel, ...anotado };
     if (vino && anotado && typeof anotado === "object" && !Array.isArray(anotado)) anotado = { vino_carta: vino, ...anotado };
     const { data: paraModelo, adjunto } = separarAdjunto(nombre, anotado);
+    if (!sinDatos(data)) apuntarConsulta(nombre, args, ctx.consultado);
     return {
       fallo: false,
       adjunto,
@@ -845,6 +891,7 @@ export async function ejecutarConversacion(o: OpcionesBucle): Promise<ResultadoB
     fetchImpl: f,
     presupuestoId: o.presupuesto?.id ?? null,
     comparacionPrevia,
+    consultado: nuevoConsultado(),
   };
   let respuesta = "";
   let huboFalloDeHerramienta = false;
@@ -864,6 +911,26 @@ export async function ejecutarConversacion(o: OpcionesBucle): Promise<ResultadoB
       ...(resumen && (resumen.proveedores.length || resumen.productos.length) ? { resumen } : {}),
     });
   };
+
+  // Apunta una herramienta ejecutada (traza, contadores, adjuntos) y deja su resultado en la conversación.
+  const anotarEjecutada = (nombre: string, id: string, args: unknown, r: ResultadoTool, duracion_ms: number) => {
+    const textoError = (() => { try { const e = JSON.parse(r.contenido).error; return e ? String(e) : ""; } catch { return ""; } })();
+    apuntar(
+      { nombre, argumentos: args, resultado: r.fallo || textoError ? "fallida" : "completada", duracion_ms },
+      textoError || undefined,
+      textoError ? undefined : resumenDeResultado(r.contenido),
+    );
+    if (!r.fallo && !textoError) ayudaAcum.push(ayudaDeResultado(r.contenido));
+    if (r.fallo) huboFalloDeHerramienta = true;
+    else if (!textoError) { if (resultadoVacio(r.contenido)) consultasVacias++; else consultasConDatos++; }
+    if (r.adjunto) adjuntos.push(r.adjunto);
+    if (r.tabla) tablaPresupuestoFinal = r.tabla;
+    if (r.referencias?.length) referenciasAcum.push(r.referencias);
+    if (r.nombrados?.length) nombradosAcum.push(...r.nombrados);
+    messages.push({ role: "tool", tool_call_id: id, content: r.contenido });
+  };
+  let herramientasUsadas = 0;
+  let rescatada = false;
 
   for (let paso = 0; paso < MAX_PASOS; paso++) {
     // Se retiran las herramientas en el ultimo paso —o si ya no queda tiempo
@@ -907,6 +974,7 @@ export async function ejecutarConversacion(o: OpcionesBucle): Promise<ResultadoB
     messages.push(msg);
 
     if (!esUltimo && msg.tool_calls?.length > 0) {
+      herramientasUsadas += msg.tool_calls.length;
       const atendidas = msg.tool_calls.slice(0, MAX_TOOL_CALLS_POR_RONDA);
       // En paralelo (17/11/2026): «precio de X y de Y» son dos o tres consultas
       // independientes y en serie se sumaban sus tiempos. Los resultados se
@@ -918,22 +986,7 @@ export async function ejecutarConversacion(o: OpcionesBucle): Promise<ResultadoB
         const r = await ejecutarTool(tc.function.name, args, supabase, ctx);
         return { tc, args, r, duracion_ms: Date.now() - inicioTool };
       }));
-      for (const { tc, args, r, duracion_ms } of ejecutadas) {
-        const textoError = (() => { try { const e = JSON.parse(r.contenido).error; return e ? String(e) : ""; } catch { return ""; } })();
-        apuntar(
-          { nombre: tc.function.name, argumentos: args, resultado: r.fallo || textoError ? "fallida" : "completada", duracion_ms },
-          textoError || undefined,
-          textoError ? undefined : resumenDeResultado(r.contenido),
-        );
-        if (!r.fallo && !textoError) ayudaAcum.push(ayudaDeResultado(r.contenido));
-        if (r.fallo) huboFalloDeHerramienta = true;
-        else if (!textoError) { if (resultadoVacio(r.contenido)) consultasVacias++; else consultasConDatos++; }
-        if (r.adjunto) adjuntos.push(r.adjunto);
-        if (r.tabla) tablaPresupuestoFinal = r.tabla;
-        if (r.referencias?.length) referenciasAcum.push(r.referencias);
-        if (r.nombrados?.length) nombradosAcum.push(...r.nombrados);
-        messages.push({ role: "tool", tool_call_id: tc.id, content: r.contenido });
-      }
+      for (const { tc, args, r, duracion_ms } of ejecutadas) anotarEjecutada(tc.function.name, tc.id, args, r, duracion_ms);
       // La API exige una respuesta por cada tool_call emitida: las que se
       // descartan por el tope tienen que contestarse igualmente.
       for (const tc of msg.tool_calls.slice(MAX_TOOL_CALLS_POR_RONDA)) {
@@ -950,6 +1003,27 @@ export async function ejecutarConversacion(o: OpcionesBucle): Promise<ResultadoB
         });
       }
       continue;
+    }
+
+    // «Solo puedo consultar facturas…» sin haber consultado nada («Pago de cursus precio», 29/11/2026):
+    // antes de darla por buena se busca lo que nombra la pregunta. Si hay compras —o era una pregunta
+    // de precio, que al menos lleva nombres parecidos—, el modelo redacta con ese resultado.
+    const aRescatar = !esUltimo && !rescatada && herramientasUsadas === 0 && !o.presupuesto
+      ? productoARescatar(mensaje, msg.content)
+      : null;
+    if (aRescatar) {
+      rescatada = true;
+      const args = { producto: aRescatar, desde: null, hasta: null, tipo: null, orden: null, excluir: null, unidad: null, proveedor: null };
+      const inicioTool = Date.now();
+      const r = await ejecutarTool("compras_producto", args, supabase, ctx);
+      if (!r.fallo && (!resultadoVacio(r.contenido) || esPreguntaDePrecio(mensaje))) {
+        messages.pop(); // la negativa
+        const id = "rescate_1";
+        messages.push({ role: "assistant", content: null, tool_calls: [{ id, type: "function", function: { name: "compras_producto", arguments: JSON.stringify(args) } }] });
+        anotarEjecutada("compras_producto", id, args, r, Date.now() - inicioTool);
+        herramientasUsadas++;
+        continue;
+      }
     }
 
     respuesta = msg.content || "";

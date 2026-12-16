@@ -48,6 +48,9 @@
 //  error de BD (PGRST202) y el resto sigue valiendo sin esos campos.
 // ============================================================================
 
+import { NOTA_RESPUESTA_RAPPELS } from "./rappel.ts";
+import { esPreguntaDePrecio, notaDesvioPrecio, pideCantidad } from "./rescate.ts";
+
 export const MAX_CHARS_RESULTADO_TOOL = 6_000;
 
 /** Topes de las RPC que devuelven un array plano (las demas marcan su propio truncado). */
@@ -110,6 +113,7 @@ HERRAMIENTAS (usa la especifica)
 - historial_precios: precio de un producto por proveedor.
 - grafico_precio: grafica, evolucion, "como ha ido/ensename el precio" de un producto (no historial_precios): comenta n, min, max, ultimo, variacion_pct; con grafico_adjunto di «te dejo la grafica debajo», sin preguntar.
 - ficha_proveedor: todo de UN proveedor.
+- rappels: rappel (bonificacion por volumen) de un proveedor: como va y cuanto falta.
 - gasto_por_categoria: gasto en vinos, marisco, limpieza... o reparto por categorias; "que X compro mas" con X categoria (licor, vino): sus top_productos.
 - variacion_precios: que ha subido o bajado de precio.
 - volumen_comprado: familias (regla 15), litros/kilos, botellas y precio del litro/kilo.
@@ -273,6 +277,9 @@ export const TOOLS = [
   fn("ficha_proveedor",
     "Todo de UN proveedor: cada cuanto compramos, gasto, sus productos y ultimo precio.",
     { proveedor: { type: "string" } }),
+  fn("rappels",
+    "Rappels (bonificacion por volumen de compras): objetivo, acumulado y lo que falta. proveedor null = todos.",
+    { proveedor: { type: ["string", "null"] } }),
   fn("albaranes_sin_factura",
     "Albaranes aun sin factura (ninguna factura del proveedor cita su numero) y sus dias desde la entrega.",
     { proveedor: { type: ["string", "null"] }, desde: FECHA_NULL, hasta: FECHA_NULL }),
@@ -1163,6 +1170,18 @@ export function prepararLlamada(nombre: string, args: any, pregunta?: string, as
       return { tipo: "rpc", rpc: "ficha_proveedor_agente", params: { p_texto: proveedor }, limite: null };
     }
 
+    case "rappels": {
+      // Rappels por proveedor (20261230100000): también los que empiezan pronto o acaban de cerrar.
+      const proveedor = texto(args.proveedor);
+      return {
+        tipo: "rpc",
+        rpc: "rappels_agente",
+        params: { p_proveedores: proveedor ? [proveedor] : null, p_producto: null, p_hoy: null, p_solo_vigentes: false },
+        limite: null,
+        notaRespuesta: NOTA_RESPUESTA_RAPPELS,
+      };
+    }
+
     case "albaranes_sin_factura": {
       const { desde, hasta } = rangoOpcional(args);
       return {
@@ -1207,6 +1226,13 @@ export function prepararLlamada(nombre: string, args: any, pregunta?: string, as
       const familia = !categoria ? familiaDe(producto, asoc) : null;
       if (familia) { categoria = familia; producto = null; }
       const { desde, hasta } = rangoOpcional(args);
+      // «Precio vino Carraovejas» (27/11/2026) vino aquí y dio «no encuentro»: el precio de UN producto
+      // concreto es el de su última factura (compras_producto), salvo que pidan litros, kilos o botellas.
+      if (producto && !familiaDe(producto, asoc) && !denominacion && !porVolumen && !texto(args.unidad) && !texto(args.orden)
+          && esPreguntaDePrecio(pregunta) && !pideCantidad(pregunta)) {
+        const ll = prepararLlamada("compras_producto", { producto, desde, hasta }, pregunta, asoc, presupuestoId);
+        return ll.tipo === "rpc" && ll.rpc === "compras_producto_agente" ? { ...ll, nota: notaDesvioPrecio(producto) } : ll;
+      }
       return llamadaVolumen({
         categoria, producto, desde, hasta,
         unidad: texto(args.unidad), orden: texto(args.orden), porLitro: porVolumen, denominacion,

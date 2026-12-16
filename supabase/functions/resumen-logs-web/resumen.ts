@@ -12,6 +12,7 @@
 // ============================================================================
 
 import type { MensajeChat } from "../procesar-logs-web/ia.ts";
+import { enumTexto, lista, listaDeTextos, objeto, texto } from "../_shared/ia/esquema.ts";
 
 export type Comportamiento = Record<string, unknown> & {
   periodo?: { desde: string; hasta: string; dias: number; zona: string };
@@ -117,6 +118,17 @@ Reglas obligatorias:
 - Español, frases cortas, máximo 4 conclusiones por apartado.
 Responde SOLO con JSON: {"cambios": [C], "contenido_mejor": [C], "perdidas": [C], "problemas": [C], "mejoras": [C], "limitaciones": [string]}
 donde C = {"texto": string, "cifras": [string], "tipo": "observacion"|"hipotesis"}.`;
+
+/** La misma forma que pide SISTEMA_RESUMEN, como esquema para Claude (_shared/ia/). */
+const PUNTO_RESUMEN = objeto({ texto: texto(), cifras: listaDeTextos(), tipo: enumTexto(["observacion", "hipotesis"]) });
+export const ESQUEMA_RESUMEN = objeto({
+  cambios: lista(PUNTO_RESUMEN),
+  contenido_mejor: lista(PUNTO_RESUMEN),
+  perdidas: lista(PUNTO_RESUMEN),
+  problemas: lista(PUNTO_RESUMEN),
+  mejoras: lista(PUNTO_RESUMEN),
+  limitaciones: listaDeTextos(),
+});
 
 export function mensajesResumen(cifras: Record<string, unknown>): MensajeChat[] {
   return [

@@ -153,6 +153,7 @@ const HERRAMIENTAS: Record<string, string> = {
   gasto_por_categoria: "Gasto por categoría",
   variacion_precios: "Cambios de precios",
   ficha_proveedor: "Ficha de proveedor",
+  rappels: "Rappels de proveedores",
   albaranes_sin_factura: "Albaranes sin factura",
   grafico_precio: "Gráfico de precios",
   buscar_productos: "Buscar productos",

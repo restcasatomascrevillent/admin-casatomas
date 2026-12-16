@@ -26,8 +26,11 @@ export default defineConfig({
     },
   },
   resolve: {
-    alias: {
-      "@": path.resolve(__dirname, "./src"),
-    },
+    alias: [
+      { find: "@", replacement: path.resolve(__dirname, "./src") },
+      // Las Edge Functions importan el SDK de Anthropic como `npm:` (Deno), que
+      // Vite no resuelve: en vitest se usa un sustituto (ver el propio fichero).
+      { find: /^npm:@anthropic-ai\/sdk(@[^/]*)?$/, replacement: path.resolve(__dirname, "./src/test/stubs/anthropic-sdk.ts") },
+    ],
   },
 });

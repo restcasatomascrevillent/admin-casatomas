@@ -16,11 +16,18 @@
 //        puro: el editor no debe romperse porque falle la IA).
 //        400 { error } si el cuerpo no es un objeto JSON, si `texto` falta o
 //        no es una cadena (VAL-05): eso es un error del llamante, no de la IA.
+//
+// Proveedor (12/12/2026): OpenAI por defecto, con la llamada de siempre
+// (llamarOpenAI). Con el secreto IA_PROVEEDOR_FORMAT_NOVEDAD=anthropic la
+// atiende Claude Haiku 5.5 con ESQUEMA_NOVEDAD (ver _shared/ia/); si Claude
+// rechaza o da 429/5xx, se repite con OpenAI. Mismo contrato de salida.
 // ---------------------------------------------------------------------------
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient as createClientBase } from "https://esm.sh/@supabase/supabase-js@2";
 import { AcumuladorUso, registrarUso } from "../_shared/registrar-uso-ia.ts";
 import { clienteConAuditoria, conAuditoriaDePeticion } from "../_shared/audit-client.ts";
+import { generarJson } from "../_shared/ia/cliente.ts";
+import { enumTexto, listaDeTextos, nulo, objeto, texto as tipoTexto } from "../_shared/ia/esquema.ts";
 const createClient = clienteConAuditoria(createClientBase, "format-novedad");
 
 const corsHeaders = {
@@ -37,6 +44,22 @@ const MODEL = "gpt-4o-mini"; // mismo modelo que usaba el nodo "Modelo" de Descr
 
 const SYSTEM_PROMPT =
   "Eres un editor de contenidos en español para una sección de Novedades. Devuelve SOLO JSON válido y nada más. No uses markdown. No inventes datos: reescribe y mejora SOLO con lo que venga en el Texto.";
+
+/** Forma de la respuesta para Claude: la misma que describe buildUserPrompt. */
+function esquemaNovedad(tipo: string) {
+  return objeto({
+    tipo: enumTexto([tipo]),
+    title: tipoTexto(),
+    body: tipoTexto(),
+    bullets: listaDeTextos(),
+    cta: objeto({ text: tipoTexto(), url: nulo() }),
+    tags: listaDeTextos(),
+    meta: objeto({ warnings: listaDeTextos(), missing: listaDeTextos() }),
+  });
+}
+
+/** Resultado de la llamada: el JSON del modelo o el fallback que hay que devolver tal cual. */
+type Salida = { parsed: Record<string, unknown> } | { fallback: Record<string, unknown> };
 
 function buildUserPrompt(tipo: string, idioma: string, tono: string, texto: string): string {
   return `Vas a REESCRIBIR y MEJORAR el texto de entrada para una sección de Novedades, usando únicamente la información/ideas del propio texto. Mantén el idioma y el tono indicados.
@@ -231,71 +254,86 @@ serve(conAuditoriaDePeticion("format-novedad", createClientBase, async (req) => 
 
     console.log("Generando novedad:", { tipo: tipoFinal, idioma: idiomaFinal, tono: tonoFinal });
 
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 30000);
+    // La llamada a OpenAI de siempre, sin cambios: solo devuelve el resultado
+    // en vez de la Response (los fallbacks son los mismos).
+    const llamarOpenAI = async (): Promise<Salida> => {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 30000);
 
-    let openaiRes: Response;
-    try {
-      openaiRes = await fetch(OPENAI_URL, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${OPENAI_KEY}`,
-        },
-        body: JSON.stringify({
-          model: MODEL,
-          temperature: 0.7,
-          response_format: { type: "json_object" },
-          messages: [
-            { role: "system", content: SYSTEM_PROMPT },
-            { role: "user", content: buildUserPrompt(tipoFinal, idiomaFinal, tonoFinal, texto) },
-          ],
-        }),
-        signal: controller.signal,
+      let openaiRes: Response;
+      try {
+        openaiRes = await fetch(OPENAI_URL, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${OPENAI_KEY}`,
+          },
+          body: JSON.stringify({
+            model: MODEL,
+            temperature: 0.7,
+            response_format: { type: "json_object" },
+            messages: [
+              { role: "system", content: SYSTEM_PROMPT },
+              { role: "user", content: buildUserPrompt(tipoFinal, idiomaFinal, tonoFinal, texto) },
+            ],
+          }),
+          signal: controller.signal,
+        });
+      } finally {
+        clearTimeout(timeout);
+      }
+
+      if (!openaiRes.ok) {
+        const errText = await openaiRes.text();
+        console.error("Error de OpenAI:", openaiRes.status, errText);
+        // Una respuesta !ok no trae `usage`, pero la llamada se hizo: se cuenta
+        // como llamada con 0 tokens para que el recuento de intentos cuadre. Un
+        // 429 repetido se ve asi en la pantalla aunque no haya coste.
+        uso.sumar(null);
+        uso.marcarError();
+        return {
+          fallback: buildFallback(texto, `El generador de contenido falló (${openaiRes.status}). Se ha usado el texto original.`, {
+            openai_status: openaiRes.status,
+          }),
+        };
+      }
+
+      const body = await openaiRes.json();
+      uso.sumar(body?.usage);
+      const content = body?.choices?.[0]?.message?.content;
+      if (!content || typeof content !== "string") {
+        uso.marcarError();
+        return { fallback: buildFallback(texto, "El generador de contenido no devolvió resultado. Se ha usado el texto original.") };
+      }
+
+      const cleaned = content.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+      let parsed: Record<string, unknown>;
+      try {
+        parsed = JSON.parse(cleaned);
+      } catch (e) {
+        console.error("JSON inválido del modelo:", cleaned);
+        uso.marcarError();
+        return { fallback: buildFallback(texto, "El generador de contenido devolvió un formato inesperado. Se ha usado el texto original.") };
+      }
+      return { parsed };
+    };
+
+    const salida = await generarJson<Salida>({
+      funcion: "format-novedad",
+      sistema: SYSTEM_PROMPT,
+      mensajes: [{ role: "user", content: buildUserPrompt(tipoFinal, idiomaFinal, tonoFinal, texto) }],
+      esquema: esquemaNovedad(tipoFinal),
+      maxTokens: 4000,
+      openai: llamarOpenAI,
+      desdeClaude: (r) => ({ parsed: r.datos as Record<string, unknown> }),
+      registro: { disparador: `usuario:${auth.userId}` },
+    });
+    if ("fallback" in salida) {
+      return new Response(JSON.stringify(salida.fallback), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
-    } finally {
-      clearTimeout(timeout);
     }
-
-    if (!openaiRes.ok) {
-      const errText = await openaiRes.text();
-      console.error("Error de OpenAI:", openaiRes.status, errText);
-      // Una respuesta !ok no trae `usage`, pero la llamada se hizo: se cuenta
-      // como llamada con 0 tokens para que el recuento de intentos cuadre. Un
-      // 429 repetido se ve asi en la pantalla aunque no haya coste.
-      uso.sumar(null);
-      uso.marcarError();
-      return new Response(
-        JSON.stringify(buildFallback(texto, `El generador de contenido falló (${openaiRes.status}). Se ha usado el texto original.`, {
-          openai_status: openaiRes.status,
-        })),
-        { headers: { ...corsHeaders, "Content-Type": "application/json" } },
-      );
-    }
-
-    const body = await openaiRes.json();
-    uso.sumar(body?.usage);
-    const content = body?.choices?.[0]?.message?.content;
-    if (!content || typeof content !== "string") {
-      uso.marcarError();
-      return new Response(
-        JSON.stringify(buildFallback(texto, "El generador de contenido no devolvió resultado. Se ha usado el texto original.")),
-        { headers: { ...corsHeaders, "Content-Type": "application/json" } },
-      );
-    }
-
-    const cleaned = content.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
-    let parsed: Record<string, unknown>;
-    try {
-      parsed = JSON.parse(cleaned);
-    } catch (e) {
-      console.error("JSON inválido del modelo:", cleaned);
-      uso.marcarError();
-      return new Response(
-        JSON.stringify(buildFallback(texto, "El generador de contenido devolvió un formato inesperado. Se ha usado el texto original.")),
-        { headers: { ...corsHeaders, "Content-Type": "application/json" } },
-      );
-    }
+    const parsed = salida.parsed;
 
     // Capitalizar la primera letra de cada tag, igual que el nodo "Parseo JSON" de n8n.
     if (Array.isArray(parsed.tags)) {

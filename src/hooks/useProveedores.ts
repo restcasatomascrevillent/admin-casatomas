@@ -16,6 +16,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { aProveedor, faltaMigracionProveedores, type Proveedor } from "@/lib/facturas/proveedores";
+import type { Rappel } from "@/lib/facturas/rappels";
 
 export const CLAVE_PROVEEDORES = "proveedores";
 
@@ -122,3 +123,53 @@ export const useGuardarNotasIaProveedor = () =>
     },
     () => "Indicaciones para la IA guardadas",
   );
+
+// ─── Rappels (migración 20261230100000) ──────────────────────────────────────
+
+export interface ResultadoRappels {
+  rappels: Rappel[];
+  /** La base de datos aún no tiene la migración de rappels: la sección avisa en vez de fallar. */
+  faltaMigracion: boolean;
+}
+
+/** Rappels de un proveedor con su estado (lo acumulado, lo que falta…). */
+export const useRappelsProveedor = (proveedorId: number) =>
+  useQuery({
+    queryKey: [CLAVE_PROVEEDORES, "rappels", proveedorId],
+    queryFn: async (): Promise<ResultadoRappels> => {
+      const { data, error } = await rpc("proveedores_rappels_listado", { p_proveedor_id: proveedorId });
+      if (error) {
+        if (["PGRST202", "42883"].includes(error.code ?? "")) return { rappels: [], faltaMigracion: true };
+        throw error;
+      }
+      return { rappels: (Array.isArray(data) ? data : []) as Rappel[], faltaMigracion: false };
+    },
+    staleTime: 60_000,
+    retry: false,
+  });
+
+function useMutacionRappels<A>(fn: (a: A) => Promise<unknown>, ok: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: [CLAVE_PROVEEDORES, "rappels"] });
+      toast.success(ok);
+    },
+    onError: (e) => toast.error("No se ha guardado", { description: mensajeError(e) }),
+  });
+}
+
+export const useGuardarRappel = () =>
+  useMutacionRappels(async (datos: Record<string, unknown>) => {
+    const { data, error } = await rpc("proveedores_rappel_guardar", { p_rappel: datos });
+    if (error) throw error;
+    return data;
+  }, "Rappel guardado");
+
+export const useBorrarRappel = () =>
+  useMutacionRappels(async (id: number) => {
+    const { error } = await rpc("proveedores_rappel_borrar", { p_id: id });
+    if (error) throw error;
+    return null;
+  }, "Rappel borrado");

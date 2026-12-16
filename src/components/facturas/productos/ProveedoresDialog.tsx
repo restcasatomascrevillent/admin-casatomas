@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { formatImporte, formatDateCorta, plural } from "@/components/facturas/shared/formatters";
 import { useEditarProveedor, useFusionarProveedores, useGuardarNotasIaProveedor, useNotasIaProveedores, useProveedores } from "@/hooks/useProveedores";
+import { RappelsProveedor } from "./RappelsProveedor";
 import {
   cifsDistintos,
   destinoFusionProveedorSugerido,
@@ -38,8 +39,9 @@ export function EditorProveedor({ p, onCerrar }: { p: Proveedor; onCerrar: () =>
   const sinCambios =
     nombreLimpio === p.nombre && (limpiar(comercial) || null) === (p.nombre_comercial ?? null) && normalizarCif(cif) === (p.cif ?? null);
   return (
+    <div className="mt-2 grid gap-2">
     <form
-      className="mt-2 grid gap-2 rounded-lg border bg-muted/30 p-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]"
+      className="grid gap-2 rounded-lg border bg-muted/30 p-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]"
       onSubmit={(e) => {
         e.preventDefault();
         if (!nombreLimpio || sinCambios) return;
@@ -77,6 +79,9 @@ export function EditorProveedor({ p, onCerrar }: { p: Proveedor; onCerrar: () =>
         </Button>
       </div>
     </form>
+    {/* Fuera del formulario del proveedor: los rappels se guardan aparte. */}
+    <RappelsProveedor p={p} />
+    </div>
   );
 }
 
