@@ -53,7 +53,7 @@ jobs:
 
       - uses: supabase/setup-cli@v1
         with:
-          version: latest  # Desde la 2.10x la CLI pide confirmar: por eso el --yes de abajo.
+          version: 2.105.0  # Fija: «latest» consulta la API de GitHub y a veces da rate limit. Desde la 2.10x pide confirmar: por eso el --yes.
 
       - name: Desplegar
         env:
