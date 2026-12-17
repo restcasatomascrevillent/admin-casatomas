@@ -8,6 +8,8 @@ const leer = (r) => readFile(r, "utf8");
 const BASE = (await leer("supabase/migrations/20260928193000_costes_sistema.sql")).replace(/\r\n/g, "\n");
 const MIGRACION = await leer("supabase/migrations/20261212100100_ia_uso_proveedor.sql");
 const ROLLBACK = await leer("supabase/rollbacks/20261212100100_ia_uso_proveedor_ROLLBACK.sql");
+const PRECIOS_F2 = await leer("supabase/migrations/20261217100000_ia_precios_sonnet_opus.sql");
+const PRECIOS_F2_ROLLBACK = await leer("supabase/rollbacks/20261217100000_ia_precios_sonnet_opus_ROLLBACK.sql");
 
 let fallos = 0;
 const ok = (c, m) => { if (c) console.log(`  ✓ ${m}`); else { fallos++; console.error(`  ✗ ${m}`); } };
@@ -65,6 +67,24 @@ ok(r.rows[0].n === 1, "una sola firma de ia_registrar_uso");
 r = await db.query(`select has_function_privilege('authenticated', 'public.ia_registrar_uso(text,text,integer,integer,integer,integer,integer,integer,text,text,text,integer,text)', 'execute') a,
   has_function_privilege('service_role', 'public.ia_registrar_uso(text,text,integer,integer,integer,integer,integer,integer,text,text,text,integer,text)', 'execute') s`);
 ok(r.rows[0].a === false && r.rows[0].s === true, "EXECUTE solo para service_role");
+
+console.log("Fase 2: tarifas de Sonnet 5.5, Opus 5.5 y búsqueda web (dos veces: idempotente)");
+await db.exec(PRECIOS_F2);
+await db.exec(PRECIOS_F2);
+const coste = async (modelo, extra) => {
+  const x = await db.query(`select coste_usd from public.ia_registrar_uso(p_funcion => 'chat-facturas', p_modelo => '${modelo}', ${extra}, p_proveedor => 'anthropic')`);
+  return Number(x.rows[0].coste_usd);
+};
+ok(await coste("claude-sonnet-5-5", "p_prompt_tokens => 1000000, p_completion_tokens => 1000000") === 12, "Sonnet 5.5: 1M + 1M = 12 $");
+ok(await coste("claude-opus-5-5", "p_prompt_tokens => 1000000, p_completion_tokens => 1000000") === 24, "Opus 5.5: 1M + 1M = 24 $");
+ok(await coste("claude-opus-5-5", "p_prompt_tokens => 1000000, p_cached_tokens => 1000000, p_completion_tokens => 0") === 0.2, "Opus 5.5: 1M leídos de caché = 0,20 $");
+ok(await coste("claude-sonnet-5-5", "p_prompt_tokens => 1000000, p_cache_write_tokens => 1000000, p_completion_tokens => 0") === 2.5, "Sonnet 5.5: 1M escritos en caché = 2,50 $");
+ok(await coste("anthropic-web-search", "p_prompt_tokens => 3000, p_completion_tokens => 0") === 0.03, "3 búsquedas web = 0,03 $");
+await db.exec(PRECIOS_F2_ROLLBACK);
+r = await db.query(`select count(*)::int n from public.ia_precios where modelo in ('claude-sonnet-5-5','claude-opus-5-5','anthropic-web-search')`);
+ok(r.rows[0].n === 0, "la vuelta atrás de la fase 2 quita las tres tarifas");
+r = await db.query(`select count(*)::int n from public.ia_precios where modelo = 'claude-haiku-5-5'`);
+ok(r.rows[0].n === 1, "y deja la de Haiku");
 
 console.log("Vuelta atrás");
 await db.exec(ROLLBACK);

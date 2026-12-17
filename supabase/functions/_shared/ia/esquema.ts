@@ -82,12 +82,27 @@ export function formatoClaude(esquema: EsquemaJson): { type: "json_schema"; sche
   return { type: "json_schema", schema: esquemaParaClaude(esquema) };
 }
 
-/** Parsea la respuesta JSON (tolera un bloque ```json por si acaso). Lanza si no es JSON. */
+/**
+ * Parsea la respuesta JSON (tolera un bloque ```json por si acaso). Si el texto
+ * trae prosa alrededor (respuestas con búsqueda web, que van sin
+ * `output_config.format`), prueba con el tramo del primer «{»/«[» al último
+ * «}»/«]». Lanza si no es JSON.
+ */
 export function extraerJson(textoRespuesta: string): unknown {
   const limpio = textoRespuesta.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
   try {
     return JSON.parse(limpio);
   } catch {
+    for (const [abre, cierra] of [["{", "}"], ["[", "]"]]) {
+      const ini = limpio.indexOf(abre);
+      const fin = limpio.lastIndexOf(cierra);
+      if (ini < 0 || fin <= ini) continue;
+      try {
+        return JSON.parse(limpio.slice(ini, fin + 1));
+      } catch {
+        // se prueba el siguiente
+      }
+    }
     throw new Error(`Claude devolvió JSON inválido: ${limpio.slice(0, 300)}`);
   }
 }

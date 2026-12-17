@@ -71,8 +71,8 @@ export interface TokensIa {
 }
 
 /**
- * Coste estimado (USD) con la tarifa que conoce el panel (hoy, claude-haiku-5-5:
- * 0,10 $ entrada / 0,50 $ salida por millón). Misma cuenta que `ia_registrar_uso`:
+ * Coste estimado (USD) con la tarifa que conoce el panel (los modelos de Claude:
+ * Haiku 5.5, Sonnet 5.5, Opus 5.5 y la búsqueda web; ver TARIFAS_ANTHROPIC). Misma cuenta que `ia_registrar_uso`:
  * la cache sale del prompt y, sin tarifa de cache, se cobra como entrada.
  * null = modelo sin tarifa conocida aquí (para OpenAI manda `ia_precios`).
  *

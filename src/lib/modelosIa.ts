@@ -77,20 +77,31 @@ export interface TarifaModelo {
   usd_por_m_cache_write: number | null;
 }
 
-/** Modelo de Claude de las Edge Functions (ID exacto, sin fecha). */
+/** Modelo de Claude por defecto de las Edge Functions (ID exacto, sin fecha). */
 export const MODELO_CLAUDE = "claude-haiku-5-5";
+/** Fase 2 (17/12/2026): Sonnet 5.5 para OCR/visión/chat-web y Opus 5.5 para chat-facturas y vinos. */
+export const MODELO_CLAUDE_SONNET = "claude-sonnet-5-5";
+export const MODELO_CLAUDE_OPUS = "claude-opus-5-5";
+/** Pseudo-modelo de ia_uso para las búsquedas web de Claude (1.000 «tokens» = 1 búsqueda). */
+export const MODELO_BUSQUEDA_WEB_CLAUDE = "anthropic-web-search";
 
 /**
- * Tarifas de Anthropic (las mismas que siembra la migración
- * 20261212100100_ia_uso_proveedor en ia_precios). Haiku 5.5: 0,10 $ / 0,50 $
- * por millón con prompts de hasta 100K tokens; cache leída 0,1x y escrita 1,25x.
+ * Tarifas de Anthropic (las mismas que siembran en ia_precios las migraciones
+ * 20261212100100_ia_uso_proveedor y 20261217100000_ia_precios_sonnet_opus).
+ * Haiku 5.5: 0,10 $ / 0,50 $ por millón con prompts de hasta 100K tokens.
+ * Sonnet 5.5: 2 $ / 10 $ (cache leída 0,10 $). Opus 5.5: 4 $ / 20 $ (cache
+ * leída 0,20 $). Cache escrita a 5 min: 1,25x la entrada. Búsqueda web:
+ * 10 $ / 1.000 búsquedas.
  */
 export const TARIFAS_ANTHROPIC: Readonly<Record<string, TarifaModelo>> = {
   [MODELO_CLAUDE]: { usd_por_m_input: 0.1, usd_por_m_output: 0.5, usd_por_m_cached: 0.01, usd_por_m_cache_write: 0.125 },
+  [MODELO_CLAUDE_SONNET]: { usd_por_m_input: 2, usd_por_m_output: 10, usd_por_m_cached: 0.1, usd_por_m_cache_write: 2.5 },
+  [MODELO_CLAUDE_OPUS]: { usd_por_m_input: 4, usd_por_m_output: 20, usd_por_m_cached: 0.2, usd_por_m_cache_write: 5 },
+  [MODELO_BUSQUEDA_WEB_CLAUDE]: { usd_por_m_input: 10, usd_por_m_output: 0, usd_por_m_cached: null, usd_por_m_cache_write: null },
 };
 
 export function proveedorDeModelo(id: string | null | undefined): ProveedorIa {
-  return /^claude-/i.test((id ?? "").trim()) ? "anthropic" : "openai";
+  return /^(claude-|anthropic-)/i.test((id ?? "").trim()) ? "anthropic" : "openai";
 }
 
 /** Tarifa que conoce el panel sin preguntar a la base de datos (hoy, solo Claude). */

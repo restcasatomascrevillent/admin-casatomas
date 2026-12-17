@@ -23,13 +23,33 @@
 //  Si la clave del proceso no existe o está vacía, se usa ANTHROPIC_API_KEY.
 //  El mapeo función → proceso es el mismo que usan las funciones con OpenAI.
 //
+//  Modelo y esfuerzo por función (fase 2, 17/12/2026):
+//
+//    IA_MODELO_<FUNCION>   = claude-haiku-5-5 | claude-sonnet-5-5 | claude-opus-5-5
+//                            (también vale «haiku», «sonnet» u «opus»)
+//    IA_ESFUERZO_<FUNCION> = low | medium | high
+//
+//  Sin secreto, o con un valor que no esté en la lista, manda la tabla de
+//  MODELO_POR_FUNCION (lo no listado, Haiku) y el esfuerzo por defecto del
+//  modelo: Haiku "low", Sonnet y Opus "medium".
+//
 //  Sin imports ni Deno al cargarse: `env` se inyecta (tests).
 // ============================================================================
 
 export type ProveedorIa = "openai" | "anthropic";
 
-/** Modelo de Claude de esta fase: Claude Haiku 5.5 (ID exacto, sin fecha). */
-export const MODELO_CLAUDE = "claude-haiku-5-5";
+/** Modelos de Claude que se pueden usar (IDs exactos, sin fecha). */
+export const MODELO_HAIKU = "claude-haiku-5-5";
+export const MODELO_SONNET = "claude-sonnet-5-5";
+export const MODELO_OPUS = "claude-opus-5-5";
+export const MODELOS_CLAUDE = [MODELO_HAIKU, MODELO_SONNET, MODELO_OPUS] as const;
+export type ModeloClaude = (typeof MODELOS_CLAUDE)[number];
+
+/** Alias del Haiku (fase 1): el modelo por defecto de lo que no está en la tabla. */
+export const MODELO_CLAUDE: ModeloClaude = MODELO_HAIKU;
+
+export type EsfuerzoIa = "low" | "medium" | "high";
+export const ESFUERZOS: readonly EsfuerzoIa[] = ["low", "medium", "high"];
 
 export type LectorEnv = (nombre: string) => string | undefined;
 
@@ -81,4 +101,52 @@ export function claveAnthropic(funcion: string, env: LectorEnv = envDeDeno): str
   const propia = variable ? (env(variable) ?? "").trim() : "";
   if (propia) return propia;
   return (env("ANTHROPIC_API_KEY") ?? "").trim();
+}
+
+// ─── Modelo y esfuerzo por función (fase 2) ─────────────────────────────────
+
+export const variableModelo = (funcion: string) => `IA_MODELO_${sufijoEnv(funcion)}`;
+export const variableEsfuerzo = (funcion: string) => `IA_ESFUERZO_${sufijoEnv(funcion)}`;
+
+/** Modelo por defecto de cada función. Lo que no está aquí va con Haiku 5.5. */
+export const MODELO_POR_FUNCION: Readonly<Record<string, ModeloClaude>> = {
+  "chat-facturas": MODELO_OPUS,
+  "buscar-puntuacion-parker": MODELO_OPUS,
+  "extraer-vino-foto": MODELO_OPUS,
+  "procesar-factura": MODELO_SONNET,
+  "ocr-trabajo": MODELO_SONNET,
+  "importar-factura-historica": MODELO_SONNET,
+  "clasificar-productos": MODELO_SONNET,
+  "chat-web": MODELO_SONNET,
+  "interpretar-reserva-manuscrita": MODELO_SONNET,
+  "procesar-dibujo-perimetro": MODELO_SONNET,
+  "instagram-ia": MODELO_SONNET,
+};
+
+const ALIAS_MODELO: Readonly<Record<string, ModeloClaude>> = { haiku: MODELO_HAIKU, sonnet: MODELO_SONNET, opus: MODELO_OPUS };
+
+export function esModeloClaude(valor: string): valor is ModeloClaude {
+  return (MODELOS_CLAUDE as readonly string[]).includes(valor);
+}
+
+/** Modelo de Claude de la función: secreto IA_MODELO_<FUNCION> si es válido; si no, la tabla. */
+export function modeloDeFuncion(funcion: string, env: LectorEnv = envDeDeno): ModeloClaude {
+  const valor = (env(variableModelo(funcion)) ?? "").trim().toLowerCase();
+  if (valor) {
+    if (esModeloClaude(valor)) return valor;
+    if (ALIAS_MODELO[valor]) return ALIAS_MODELO[valor];
+  }
+  return MODELO_POR_FUNCION[funcion.trim().toLowerCase()] ?? MODELO_HAIKU;
+}
+
+/** Esfuerzo por defecto de cada modelo. */
+export function esfuerzoPorDefecto(modelo: string): EsfuerzoIa {
+  return modelo === MODELO_HAIKU ? "low" : "medium";
+}
+
+/** `output_config.effort` de la función: secreto IA_ESFUERZO_<FUNCION> si es válido; si no, el del modelo. */
+export function esfuerzoDeFuncion(funcion: string, env: LectorEnv = envDeDeno, modelo?: string): EsfuerzoIa {
+  const valor = (env(variableEsfuerzo(funcion)) ?? "").trim().toLowerCase();
+  if ((ESFUERZOS as readonly string[]).includes(valor)) return valor as EsfuerzoIa;
+  return esfuerzoPorDefecto(modelo ?? modeloDeFuncion(funcion, env));
 }
