@@ -148,7 +148,7 @@ describe("Vinos: filtro con píldoras como en la carta de la web", () => {
   it("convive con el buscador y la visibilidad: los contadores cuentan lo que queda", () => {
     abrirVinos();
     fireEvent.click(pildora(tipos(), /^Tintos/));
-    fireEvent.change(screen.getByPlaceholderText(/Buscar por nombre/), { target: { value: "pe" } });
+    fireEvent.change(screen.getByPlaceholderText(/Buscar por nombre/), { target: { value: "pesq" } });
     // La búsqueda se suma al tipo elegido (como en la web).
     expect(nombres()).toEqual(["Pesquera"]);
     expect(pildora(tipos(), /^Todos 1/)).toBeInTheDocument();
@@ -213,5 +213,23 @@ describe("Barra de botones de la carta: jerarquía y grupos", () => {
     expect(nombresHerramientas()).toEqual(["Ajustar precios"]);
     expect(herramientas().className).toContain("col-span-1");
     expect(within(barra()).getByRole("button", { name: "Añadir bebida" }).className).not.toContain("col-span-2");
+  });
+});
+
+describe("buscador por denominación y vista por bodega (17/12/2026)", () => {
+  it("busca también por la denominación de origen, sin tildes", () => {
+    abrirVinos();
+    fireEvent.change(screen.getByPlaceholderText(/Buscar por nombre, D\.O\./), { target: { value: "rias baixas" } });
+    expect(nombres()).toEqual(["Albariño"]);
+    fireEvent.change(screen.getByPlaceholderText(/Buscar por nombre, D\.O\./), { target: { value: "ribera" } });
+    expect(nombres()).toEqual(["Pago de Carraovejas", "Pesquera"]);
+  });
+
+  it("«Por tipo» por defecto; «Por bodega» se puede elegir", () => {
+    abrirVinos();
+    const grupo = screen.getByRole("group", { name: "Ver los vinos agrupados" });
+    expect(within(grupo).getByRole("radio", { name: "Por tipo" })).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(within(grupo).getByRole("radio", { name: "Por bodega" }));
+    expect(within(grupo).getByRole("radio", { name: "Por bodega" })).toHaveAttribute("aria-checked", "true");
   });
 });
