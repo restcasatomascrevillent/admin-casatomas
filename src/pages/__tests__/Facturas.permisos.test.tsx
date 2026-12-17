@@ -100,7 +100,7 @@ afterEach(() => {
 describe("Facturas con solo «Ver»: consultar", () => {
   it("Análisis, Márgenes y Compras, sin Cargar; etiqueta «Solo lectura» y sin IA", () => {
     montar("soloVer");
-    expect(pestanas()).toEqual(["Análisis", "Márgenes", "Compras"]);
+    expect(pestanas()).toEqual(["Análisis", "Márgenes", "Compras", "Conocimiento"]);
     expect(screen.getByTestId("etiqueta-solo-lectura")).toHaveTextContent("Solo lectura");
     expect(screen.getByTestId("analisis")).toHaveTextContent("IA: no · editar: no");
     expect(screen.queryByTestId("gasto-ia-pestana")).toBeNull();
@@ -203,7 +203,7 @@ describe("Facturas con solo «Facturas · Subida»: solo Cargar", () => {
 describe("Facturas con «Facturas · Subida» + «Ver»", () => {
   it("Análisis · Márgenes · Compras · Cargar; Análisis en lectura y sin IA", () => {
     montar("subidaVer");
-    expect(pestanas()).toEqual(["Análisis", "Márgenes", "Compras", "Cargar"]);
+    expect(pestanas()).toEqual(["Análisis", "Márgenes", "Compras", "Conocimiento", "Cargar"]);
     expect(screen.getByTestId("etiqueta-solo-lectura")).toBeInTheDocument();
     expect(screen.getByTestId("analisis")).toHaveTextContent("IA: no · editar: no");
     expect(screen.queryByTestId("gasto-ia-pestana")).toBeNull();
@@ -220,7 +220,7 @@ describe("Facturas con «Facturas · Subida» + «Ver»", () => {
 describe("Facturas con «Editar» o super admin: todo, como siempre", () => {
   it.each(["editar", "superAdmin"] as const)("%s: las tres pestañas, la IA y su gasto, sin «Solo lectura»", (perfil) => {
     montar(perfil);
-    expect(pestanas()).toEqual(["Análisis", "Márgenes", "Compras", "Cargar"]);
+    expect(pestanas()).toEqual(["Análisis", "Márgenes", "Compras", "Conocimiento", "Cargar"]);
     expect(screen.getByTestId("analisis")).toHaveTextContent("IA: sí · editar: sí");
     expect(screen.getByTestId("gasto-ia-pestana")).toBeInTheDocument();
     expect(screen.queryByTestId("etiqueta-solo-lectura")).toBeNull();

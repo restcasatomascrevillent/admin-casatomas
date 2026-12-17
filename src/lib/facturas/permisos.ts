@@ -38,11 +38,12 @@ export function permisosFacturas(p: { ver: boolean; editar: boolean; subida: boo
  * los mismos permisos que Análisis: consultar (editar escandallos y umbrales,
  * con «Editar»; lo comprueba el servidor).
  */
-export type PestanaFacturas = "chat" | "margenes" | "compras" | "cargar";
+export type PestanaFacturas = "chat" | "margenes" | "compras" | "conocimiento" | "cargar";
 
 /** Pestañas que se ven, en el orden de la barra. */
 export function pestanasFacturas(p: PermisosFacturas): PestanaFacturas[] {
-  return [...(p.consultar ? (["chat", "margenes", "compras"] as const) : []), ...(p.subir ? (["cargar"] as const) : [])];
+  // «Conocimiento» (17/12/2026): tarifas, documentos y notas del chat. Se consulta con «Ver»; subir y editar, con «Editar».
+  return [...(p.consultar ? (["chat", "margenes", "compras", "conocimiento"] as const) : []), ...(p.subir ? (["cargar"] as const) : [])];
 }
 
 /**

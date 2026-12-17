@@ -77,7 +77,15 @@ export interface ResultadoAdjuntar {
   success: boolean;
   respuesta: string;
   presupuesto_id?: string;
+  /**
+   * Lo leído, para la base de conocimiento (conocimiento.ts): proveedor y fecha del documento y TODAS las líneas
+   * (también las que no se compran), cada una con su producto del catálogo si se ha casado. No va al panel.
+   */
+  leido?: { proveedor: string | null; fecha: string | null; lineas: Array<LineaPresupuesto & Record<string, unknown>> };
 }
+
+/** session_id de chat_presupuestos de las tarifas guardadas en la base de conocimiento: no se purgan. */
+export const SESION_CONOCIMIENTO = "conocimiento";
 
 const rechazo = (respuesta: string): ResultadoAdjuntar => ({ success: false, respuesta });
 
@@ -135,6 +143,7 @@ export async function procesarPresupuesto(e: EntradaAdjuntar): Promise<Resultado
   return {
     success: true,
     presupuesto_id: id,
+    leido: { proveedor: leido.proveedor, fecha: leido.fecha, lineas: lineas as Array<LineaPresupuesto & Record<string, unknown>> },
     respuesta: mensajeTrasAdjuntar({
       archivo: nombre,
       proveedor: leido.proveedor,
@@ -210,9 +219,12 @@ async function procesarHoja(e: EntradaAdjuntar, nombre: string, tipo: "excel" | 
   if (sinColumnas > 0) avisos.push(`${sinColumnas} hoja(s) sin columnas de producto y precio se han saltado.`);
 
   const id = await guardar(e, { nombre, proveedor: null, fecha: null, lineas, sinCompra });
+  // Todas las filas leídas, con su pareja si la tiene (la base de conocimiento las guarda todas).
+  const casadas = new Map(conf.candidatas.map((c, k) => [c.i, lineas[k]]));
   return {
     success: true,
     presupuesto_id: id,
+    leido: { proveedor: null, fecha: null, lineas: leidas.map((l, i) => casadas.get(i) ?? { ...l }) },
     respuesta: mensajeTrasAdjuntar({
       archivo: nombre,
       proveedor: null,
@@ -230,7 +242,9 @@ async function guardar(
 ): Promise<string> {
   // Purga (best-effort) de los de hace más de 30 días y alta del nuevo.
   try {
-    await e.supabase.from("chat_presupuestos").delete().lt("creado_en", new Date(Date.now() - 30 * 86_400_000).toISOString());
+    // Las tarifas guardadas en la base de conocimiento (SESION_CONOCIMIENTO) se quedan.
+    await e.supabase.from("chat_presupuestos").delete().lt("creado_en", new Date(Date.now() - 30 * 86_400_000).toISOString())
+      .neq("session_id", SESION_CONOCIMIENTO);
   } catch { /* la purga no es crítica */ }
   const { data: fila, error: errIns } = await e.supabase
     .from("chat_presupuestos")

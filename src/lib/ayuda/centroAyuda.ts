@@ -104,6 +104,14 @@ export const FICHAS_AYUDA: FichaAyuda[] = [
           "Para lo demás, pulsa «Pregúntale a la IA»: sale un panel a la derecha con sugerencias y una caja para escribir con tus palabras. Si la respuesta trae una gráfica, «Fijar en el tablero» la deja al final del tablero. Tus conversaciones están en «Historial», dentro del panel. Arriba a la derecha ves lo que ha costado la IA este mes.",
         ],
       },
+      {
+        titulo: "Conocimiento: tarifas, documentos y notas",
+        pasos: [
+          "En «Conocimiento» guardas las tarifas de los proveedores (PDF, Excel o foto), con su fecha, hasta cuándo valen y el descuento que te hacen. La aplicación las lee, las casa con lo que ya compras y te dice cuántos productos salen más baratos que lo que pagas hoy y cuánto ahorrarías al año. Cada noche lo vuelve a comparar con lo último comprado.",
+          "Pregúntale a la IA de «Análisis» cosas como «¿Dónde está más barato el aceite?» o «¿Qué me conviene comprar con las tarifas guardadas?»: compara todas las tarifas entre sí y con tus facturas, siempre en la misma unidad (el kilo, el litro o la unidad) y sin IVA.",
+          "También puedes subir documentos (condiciones, portes, pedido mínimo, días de reparto) o escribir una nota («Makro nos hace un 5 % si pasamos de 2.000 € al mes»): la IA los tiene en cuenta. Una tarifa que ya no vale se «Archiva» y deja de contar; toca cualquier entrada para ver sus artículos o su texto y cambiar sus datos.",
+        ],
+      },
     ],
     preguntas: [
       {
