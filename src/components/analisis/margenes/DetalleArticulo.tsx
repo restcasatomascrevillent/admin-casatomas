@@ -28,6 +28,7 @@ import { useBuscarProductos, useComprasProducto, useEdicionMargenes, type Ingred
 import {
   AYUDA_PCT_COSTE,
   ETIQUETA_BANDERA,
+  banderasVisibles,
   ETIQUETA_PCT_COSTE,
   QUE_HACER_EN_ROJO,
   avisoCompraMasNueva,
@@ -189,7 +190,6 @@ export function DetalleArticulo({
   articulo,
   config,
   hoy = null,
-  tiendaActiva = false,
   conIva = false,
   puedeEditar,
   onCerrar,
@@ -198,8 +198,6 @@ export function DetalleArticulo({
   config: ConfigMargenes;
   /** Fecha del cálculo (para escribir «03/11» o «03/11/25»). */
   hoy?: string | null;
-  /** configuracion_tienda.activa: el margen de tienda se enseña igual, avisando si está desactivada. */
-  tiendaActiva?: boolean;
   /** Interruptor «Con IVA» de la pantalla: enseña también el coste con el IVA de las compras. */
   conIva?: boolean;
   puedeEditar: boolean;
@@ -264,8 +262,8 @@ export function DetalleArticulo({
                 {a.tipo === "plato" && a.unidad ? ` · se vende por ${a.unidad}` : ""}
               </SheetDescription>
               <div className="flex flex-wrap gap-1 pt-1">
-                {a.banderas.map((b) => (
-                  <span key={b} className={cn("rounded px-1.5 py-0.5 text-xs", b === "coste_alto" || b === "multiplicador_bajo" || b === "sube_coste" || b === "tienda_bajo" ? "bg-destructive/10 text-destructive" : "bg-muted text-muted-foreground")}>
+                {banderasVisibles(a).map((b) => (
+                  <span key={b} className={cn("rounded px-1.5 py-0.5 text-xs", b === "coste_alto" || b === "multiplicador_bajo" || b === "sube_coste" ? "bg-destructive/10 text-destructive" : "bg-muted text-muted-foreground")}>
                     {ETIQUETA_BANDERA[b]}
                   </span>
                 ))}
@@ -337,24 +335,6 @@ export function DetalleArticulo({
                 <p className="text-xs text-muted-foreground" data-testid="nota-formato">
                   Coste calculado desde la botella de {litrosTexto(a.litrosProducto)}: la de la carta es de {litrosTexto(a.litros)}.
                 </p>
-              )}
-              {a.tipo === "vino" && a.enTienda && (
-                <section className="space-y-1" aria-label="Margen en la tienda" data-testid="margen-tienda">
-                  <h3 className="text-sm font-medium">
-                    En la tienda{tiendaActiva ? "" : <span className="font-normal text-muted-foreground"> (tienda desactivada: cálculo informativo)</span>}
-                  </h3>
-                  <dl className="grid grid-cols-3 gap-2 text-sm">
-                    <Dato etiqueta="Precio de tienda" valor={euros(a.precioTienda)} />
-                    <Dato etiqueta={`Sin IVA (${config.ivaTiendaPct} %)`} valor={euros(a.ventaTienda)} />
-                    <Dato
-                      etiqueta={`Cobras × lo que pagas (mín. ${veces(config.multiplicadorMinTienda)})`}
-                      valor={veces(a.multiplicadorTienda)}
-                      rojo={a.banderas.includes("tienda_bajo")}
-                    />
-                    <Dato etiqueta={ETIQUETA_PCT_COSTE} valor={porcentaje(a.pctTienda)} />
-                    <Dato etiqueta="Te queda (antes de sueldos y gastos)" valor={euros(a.margenTienda)} />
-                  </dl>
-                </section>
               )}
 
               {a.tipo === "plato" ? (

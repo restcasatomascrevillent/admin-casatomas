@@ -10,6 +10,7 @@ import type { ConfigMargenes } from "@/lib/analisis/margenesCarta";
 
 // 13/11/2026 (dueño: «explicado para tontos»; «el % coste en realidad es de venta»): cada
 // umbral con un ejemplo. El coste es el de la ÚLTIMA factura (20261128140000).
+// 17/12/2026: sin los de la tienda (Márgenes compara con la carta); se guardan igual.
 const CAMPOS: { clave: keyof ConfigMargenes; etiqueta: string; ayuda: string; paso: string }[] = [
   {
     clave: "multiplicadorMinPeso",
@@ -30,19 +31,12 @@ const CAMPOS: { clave: keyof ConfigMargenes; etiqueta: string; ayuda: string; pa
     paso: "0.1",
   },
   {
-    clave: "multiplicadorMinTienda",
-    etiqueta: "Vino de la tienda: en rojo si cobras menos de (veces lo que pagas)",
-    ayuda: "Precio de tienda (carta menos el descuento) sin IVA entre lo que te cuesta la botella sin IVA. Con 1,5: de cada 10 € que cobras, como mucho 6,67 € es lo que te cuesta la botella.",
-    paso: "0.1",
-  },
-  {
     clave: "subidaCostePct",
     etiqueta: "Avisar si lo que te cuesta sube más del (%)",
     ayuda: "La última factura frente a la última que había hace 6 meses, si no has subido el precio de la carta desde entonces.",
     paso: "1",
   },
   { clave: "ivaPct", etiqueta: "IVA del restaurante (%)", ayuda: "Hostelería: 10 %. Se quita del precio de carta para calcular el margen.", paso: "1" },
-  { clave: "ivaTiendaPct", etiqueta: "IVA de la tienda (%)", ayuda: "Venta de botellas para llevar: 21 %. Se quita del precio de tienda.", paso: "1" },
   {
     clave: "diasReferencia",
     etiqueta: "Días para la mediana (solo de referencia)",
