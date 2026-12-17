@@ -97,7 +97,7 @@ describe("razon (en sencillo, 13/11/2026)", () => {
         "De cada 10 € que cobras, 8,04 € es lo que te cuesta la botella.",
     );
   });
-  it("vino con la tienda por debajo y comprado en otro formato", () => {
+  it("vino comprado en otro formato: la tienda ya no sale en el porqué", () => {
     const v = normalizarMargenes({
       ...RPC,
       vinos: [{
@@ -110,7 +110,6 @@ describe("razon (en sencillo, 13/11/2026)", () => {
     expect(razon(v, { ...CONFIG_POR_DEFECTO })).toBe(
       "Godeval (Magnum): La botella te cuesta 33,70 € y la vendes a 42 € (38,18 € sin IVA): cobras 1,13 veces lo que pagas (mínimo 2,3). " +
         "De cada 10 € que cobras, 8,85 € es lo que te cuesta la botella. " +
-        "En la tienda la vendes a 29,40 € (24,30 € sin IVA): cobras 0,72 veces lo que pagas (mínimo 1,5). " +
         "Coste calculado desde la botella de 75 cl (en la carta es de 1,5 l).",
     );
   });

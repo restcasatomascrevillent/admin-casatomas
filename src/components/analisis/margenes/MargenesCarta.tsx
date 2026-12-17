@@ -12,8 +12,11 @@
 //   · Tocar un artículo (lista o gráfica) abre su detalle editable.
 //   · Márgenes SIEMPRE sin IVA (20261125100000). El interruptor «Con IVA» solo
 //     enseña además costes y precios con IVA (el IVA de cada compra; si es supuesto,
-//     se dice). Los vinos llevan también el margen de la tienda (carta − descuento,
-//     IVA 21 %), aunque la tienda esté desactivada (se avisa).
+//     se dice).
+//   · 17/12/2026 (dueño: «lo compara con Tienda y lo tiene que comparar con la
+//     carta, además que sea más legible, hay mucho texto»): fuera la tienda; cada
+//     fila enseña solo «Carta X · Coste Y» (sin IVA) y de qué factura sale. El
+//     porqué largo, la mediana y el resto quedan en el detalle.
 //   · Sin scroll de página (regla del dueño): el bloque ocupa el alto que le da
 //     la página y solo la lista hace scroll por dentro.
 //   · 13/11/2026 (dueño: «que siempre salga la última factura… explicado para
@@ -39,28 +42,25 @@ import {
   AYUDA_PCT_COSTE,
   ETIQUETA_BANDERA,
   ETIQUETA_PCT_COSTE,
-  QUE_HACER_EN_ROJO,
-  avisoCompraMasNueva,
+  banderasVisibles,
+  cifrasCarta,
   costeVisible,
   dominioLog,
   euros,
   eurosKg,
   explicacion,
   facturaDeArticulo,
+  fechaFactura,
   ivaSupuesto,
   marcasLog,
   numero,
   pctDeMultiplicador,
   pctDeMultiplicadorPeso,
-  periodoMediana,
   platosBorrador,
   porcentaje,
   problemas,
   puntosDispersion,
   resumenFiable,
-  textoFactura,
-  textoCosteFactura,
-  textoMediana,
   textoPctCoste,
   veces,
   type ArticuloMargen,
@@ -92,31 +92,15 @@ function Resumen({ d }: { d: Datos }) {
   const rojo = r.peso.enRojo + r.vinos.enRojo + r.borrador.enRojoRevisados;
   return (
     <div className="grid shrink-0 grid-cols-2 gap-2 md:grid-cols-4" data-testid="margenes-resumen">
+      <Cifra etiqueta="Al peso (normal)" valor={veces(r.peso.multiplicadorMediana)} detalle={`${r.peso.conDatos} de ${r.peso.total} con coste`} />
+      <Cifra etiqueta="Vinos (normal)" valor={veces(r.vinos.multiplicadorMediana)} detalle={`${r.vinos.conDatos} de ${r.vinos.total} con coste`} />
       <Cifra
-        etiqueta="Al peso: cuántas veces cobras lo que pagas"
-        valor={veces(r.peso.multiplicadorMediana)}
-        detalle={`en el artículo normal (mediana) · ${textoPctCoste(r.peso.pctMediana)} · ${r.peso.conDatos} de ${r.peso.total} con datos`}
-      />
-      <Cifra
-        etiqueta="Vinos: cuántas veces cobras lo que pagas"
-        valor={veces(r.vinos.multiplicadorMediana)}
-        detalle={`en el vino normal (mediana) · ${r.vinos.conDatos} de ${r.vinos.total} con datos · tienda ${veces(d.resumen.vinos.multiplicadorTiendaMediana)}${d.tienda.activa ? "" : " (desactivada)"}`}
-      />
-      <Cifra
-        etiqueta="En rojo (ganas menos del mínimo)"
+        etiqueta="En rojo"
         valor={`${rojo}`}
-        detalle={
-          `${r.peso.enRojo} al peso (mín. ${numero(d.config.multiplicadorMinPeso)}×) · ${r.vinos.enRojo} vinos (mín. ${numero(d.config.multiplicadorMinVino)}×)` +
-          ` · ${d.resumen.vinos.tiendaEnRojo} en tienda (mín. ${numero(d.config.multiplicadorMinTienda)}×)` +
-          (r.borrador.enRojoRevisados ? ` · ${r.borrador.enRojoRevisados} platos revisados (más del ${numero(d.config.costeMaxPlatoPct)} %)` : "")
-        }
+        detalle={[`${r.peso.enRojo} al peso`, `${r.vinos.enRojo} vinos`, r.borrador.enRojoRevisados ? `${r.borrador.enRojoRevisados} platos` : null].filter(Boolean).join(" · ")}
         tono={rojo > 0 ? "rojo" : "neutro"}
       />
-      <Cifra
-        etiqueta="Sin datos de coste"
-        valor={`${r.peso.sinDatos + r.vinos.sinDatos}`}
-        detalle={`${r.peso.sinDatos} al peso · ${r.vinos.sinDatos} vinos · ${r.borrador.total - r.borrador.revisados} platos en borrador`}
-      />
+      <Cifra etiqueta="Sin coste" valor={`${r.peso.sinDatos + r.vinos.sinDatos}`} detalle={`${r.peso.sinDatos} al peso · ${r.vinos.sinDatos} vinos`} />
     </div>
   );
 }
@@ -207,21 +191,13 @@ function LineaConIva({ a }: { a: ArticuloMargen }) {
   const texto =
     a.tipo === "peso"
       ? `Con IVA: compra ${eurosKg(coste, 2)} · carta ${eurosKg(a.ventaKgIva)}`
-      : `Con IVA: coste ${euros(coste)} · carta ${euros(a.precio)}` +
-        (a.tipo === "vino" && a.precioTienda !== null ? ` · tienda ${euros(a.precioTienda)}` : "");
+      : `Con IVA: coste ${euros(coste)} · carta ${euros(a.precio)}`;
   return (
     <span className="block text-xs tabular-nums text-muted-foreground" data-testid="linea-con-iva">
       {texto}
       {supuesto && <span className="ml-1 rounded border border-dashed border-border px-1 text-[11px]">IVA supuesto</span>}
     </span>
   );
-}
-
-/** La factura de la fila: «Última factura (Langosta): Makro, 03/11 · 21,50 €/kg». */
-function etiquetaFactura(a: ArticuloMargen): string {
-  if (a.tipo === "peso" && a.compraKg === null) return "Última compra";
-  if (a.tipo === "plato" && a.principal) return `Última factura (${a.principal})`;
-  return "Última factura";
 }
 
 function FilaArticulo({
@@ -239,9 +215,9 @@ function FilaArticulo({
 }) {
   const rojo = a.banderas.includes("coste_alto") || a.banderas.includes("multiplicador_bajo");
   const f = facturaDeArticulo(a);
-  const mediana = textoMediana(a, d.config);
-  const sinCargo = textoCosteFactura(a);
-  const masNueva = a.tipo !== "plato" ? avisoCompraMasNueva(f, a.ultima, d.hoy) : null;
+  const cifras = cifrasCarta(a);
+  const sinCargo = a.tipo === "vino" && a.botellasSinCargo > 0 ? `${numero(a.botellasSinCargo)} sin cargo` : null;
+  const banderas = banderasVisibles(a).filter((b) => b !== "coste_alto" && b !== "multiplicador_bajo");
   return (
     <li className="flex items-start gap-1">
       <button
@@ -259,35 +235,35 @@ function FilaArticulo({
         </span>
         <span className="min-w-0 flex-1">
           <span className="block break-words text-sm font-semibold leading-snug">{a.nombre}</span>
-          {/* Lo primero y destacado: la última factura (dueño, 13/11/2026). */}
+          {cifras ? (
+            <span className="block text-sm tabular-nums leading-snug" data-testid="carta-coste">
+              <span className="text-muted-foreground">Carta</span> {cifras.carta}
+              <span className="text-muted-foreground"> · Coste</span> <span className={cn(rojo && "font-medium text-destructive")}>{cifras.coste}</span>
+              <span className="text-xs text-muted-foreground"> · sin IVA</span>
+            </span>
+          ) : (
+            <span className="block break-words text-sm leading-snug text-muted-foreground">{explicacion(a, d.config)}</span>
+          )}
           {f && (
-            <span className="block break-words text-sm font-medium leading-snug text-foreground" data-testid="ultima-factura">
-              {etiquetaFactura(a)}: {textoFactura(f, d.hoy)}
-            </span>
-          )}
-          <span className="block break-words text-sm leading-snug text-muted-foreground">{explicacion(a, d.config)}</span>
-          {(sinCargo || mediana || masNueva) && (
-            <span className="block break-words text-xs text-muted-foreground" data-testid="mediana">
-              {[sinCargo, mediana, masNueva].filter(Boolean).join(" · ")}
-            </span>
-          )}
-          {a.tipo === "vino" && a.multiplicadorTienda !== null && (
-            <span className={cn("block text-xs tabular-nums", a.banderas.includes("tienda_bajo") ? "text-destructive" : "text-muted-foreground")}>
-              Tienda: {veces(a.multiplicadorTienda)} (mín. {veces(d.config.multiplicadorMinTienda)}){d.tienda.activa ? "" : " · tienda desactivada"}
+            <span className="block break-words text-xs text-muted-foreground" data-testid="ultima-factura">
+              {f.proveedor} · {fechaFactura(f.fecha, d.hoy)}
+              {sinCargo ? ` · ${sinCargo}` : ""}
             </span>
           )}
           {conIva && costeVisible(a, false) !== null && <LineaConIva a={a} />}
-          <span className="mt-0.5 flex flex-wrap gap-1">
-            {a.banderas.map((b) => (
-              <span key={b} className="rounded border border-border/70 px-1 text-[11px] text-muted-foreground">
-                {ETIQUETA_BANDERA[b]}
-              </span>
-            ))}
-            {a.tipo === "plato" && a.origen === "estimado" && !a.revisado && (
-              <span className="rounded border border-dashed border-border px-1 text-[11px] text-muted-foreground">Gramos estimados</span>
-            )}
-            {a.revisado && <span className="rounded bg-muted px-1 text-[11px] text-muted-foreground">Revisado</span>}
-          </span>
+          {(banderas.length > 0 || (a.tipo === "plato" && a.origen === "estimado" && !a.revisado) || a.revisado) && (
+            <span className="mt-0.5 flex flex-wrap gap-1">
+              {banderas.map((b) => (
+                <span key={b} className="rounded border border-border/70 px-1 text-[11px] text-muted-foreground">
+                  {ETIQUETA_BANDERA[b]}
+                </span>
+              ))}
+              {a.tipo === "plato" && a.origen === "estimado" && !a.revisado && (
+                <span className="rounded border border-dashed border-border px-1 text-[11px] text-muted-foreground">Gramos estimados</span>
+              )}
+              {a.revisado && <span className="rounded bg-muted px-1 text-[11px] text-muted-foreground">Revisado</span>}
+            </span>
+          )}
         </span>
       </button>
       {f && (
@@ -306,31 +282,22 @@ function FilaArticulo({
   );
 }
 
-/** «¿Cómo se lee?»: lo justo para entender la pantalla sin saber de márgenes. */
+/** «¿Cómo se lee?»: tres líneas, lo justo (17/12/2026, dueño: «hay mucho texto»). */
 function ComoSeLee({ d }: { d: Datos }) {
   return (
     <details className="shrink-0 rounded-lg border border-border/70 bg-muted/30 px-3 py-1.5 text-xs text-muted-foreground" data-testid="como-se-lee">
-      <summary className="min-h-8 cursor-pointer select-none py-1 font-medium text-foreground">¿Cómo se lee esta pantalla? (explicado fácil)</summary>
+      <summary className="min-h-8 cursor-pointer select-none py-1 font-medium text-foreground">¿Cómo se lee?</summary>
       <ul className="mb-1 mt-1 list-disc space-y-0.5 pl-4">
         <li>
-          {d.costeDesde === "ultima_factura" ? (
-            <>Lo que te cuesta cada cosa sale de su <strong>última factura</strong> (sin IVA). </>
-          ) : (
-            <>Lo que te cuesta cada cosa sale de tus compras (sin IVA). </>
-          )}
-          Debajo, en pequeño, «lo normal en {periodoMediana(d.config.diasReferencia)}» (la mediana de esas compras), solo como referencia.
+          <strong>Carta</strong>: tu precio de carta sin IVA. <strong>Coste</strong>: lo que pagas, sin IVA,{" "}
+          {d.costeDesde === "ultima_factura" ? "según la última factura" : "según tus compras"}.
         </li>
         <li>
-          <strong>«2,5×»</strong>: cobras 2,5 veces lo que te cuesta. Ejemplo: el kilo te cuesta 20 € y lo vendes a 50 € sin IVA → 2,5×. Cuanto más, mejor.
+          <strong>«2,5×»</strong>: la carta es 2,5 veces el coste. Cuanto más, mejor. En platos, <strong>«37 %»</strong>: de cada 10 € de carta, 3,70 € son coste. Es un % del precio de venta, no del coste.
         </li>
         <li>
-          <strong>«37 % coste sobre venta»</strong>: de cada 10 € que cobras (sin IVA), 3,70 € es lo que te cuesta. Es un % del{" "}
-          <strong>precio de venta</strong>, no del coste. Cuanto menos, mejor.
+          <strong>En rojo</strong>: por debajo del mínimo de «Umbrales». Toca la fila para ver el detalle.
         </li>
-        <li>
-          <strong>En rojo</strong>: ganas menos del mínimo que pones en «Umbrales». {QUE_HACER_EN_ROJO} Toca la fila para ver el detalle.
-        </li>
-        <li>«Sin datos»: no hay factura para saber lo que cuesta; asocia el producto de compra en su ficha.</li>
       </ul>
     </details>
   );
@@ -374,7 +341,7 @@ export function MargenesCarta({ puedeEditar, articuloInicial = null }: { puedeEd
     if (!d) return [];
     // En el borrador, «No funciona» solo enseña lo que ya está revisado: los gramos estimados no son fiables.
     if (filtro === "problemas") {
-      return problemas(vista === "borrador" ? lista.filter((a) => a.revisado) : lista, d.config, { tienda: vista === "vinos" });
+      return problemas(vista === "borrador" ? lista.filter((a) => a.revisado) : lista, d.config);
     }
     if (filtro === "sin_datos") return lista.filter((a) => a.pct === null);
     return ordenTodos(lista);
@@ -408,13 +375,13 @@ export function MargenesCarta({ puedeEditar, articuloInicial = null }: { puedeEd
 
   const titulo =
     filtro === "sin_datos" ? "Sin datos de coste" : filtro === "todos" ? (vista === "borrador" ? "Todos los platos" : "Todos, de peor a mejor") : "Donde ganas poco (en rojo)";
-  // 14/11/2026 (dueño: «para tontos»): qué es cada eje y qué significa estar por encima de la línea roja.
+  // Corto (17/12/2026): qué es cada eje y qué significa la línea roja.
   const textoEje =
     vista === "peso"
-      ? `Cada punto es un artículo. Abajo: precio del kilo en carta. A la izquierda: % coste sobre venta. Por encima de la línea roja: cobras menos de ${numero(d.config.multiplicadorMinPeso)} veces lo que pagas (mal)`
+      ? "Abajo, precio del kilo en carta. A la izquierda, % de coste. Encima de la línea roja: ganas poco"
       : vista === "vinos"
-        ? `Cada punto es un vino. Abajo: precio de carta. A la izquierda: % coste sobre venta. Por encima de la línea roja: cobras menos de ${numero(d.config.multiplicadorMinVino)} veces lo que pagas (mal)`
-        : `Cada punto es un plato. Abajo: precio de carta. A la izquierda: % coste sobre venta. Por encima de la línea roja: cuesta más del ${numero(d.config.costeMaxPlatoPct)} % de lo que cobras (mal)`;
+        ? "Abajo, precio de carta. A la izquierda, % de coste. Encima de la línea roja: ganas poco"
+        : "Abajo, precio de carta. A la izquierda, % de coste. Encima de la línea roja: cuesta demasiado";
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-2 max-lg:overflow-y-auto max-lg:overscroll-contain sm:gap-3">
@@ -445,11 +412,6 @@ export function MargenesCarta({ puedeEditar, articuloInicial = null }: { puedeEd
       </div>
       {vista === "coste" && <CosteCartaVinos puedeEditar={puedeEditar} onFactura={setFactura} />}
       {vista !== "coste" && <ComoSeLee d={d} />}
-      {vista === "vinos" && !d.tienda.activa && (
-        <p className="shrink-0 rounded-lg border border-border/70 bg-muted/40 px-3 py-1.5 text-xs text-muted-foreground" role="note" data-testid="aviso-tienda">
-          La tienda de vinos está desactivada. Su margen se calcula igualmente: precio de tienda = carta − {d.tienda.descuentoPct} %, sin IVA ({d.config.ivaTiendaPct} %).
-        </p>
-      )}
       {vista === "borrador" && (
         <p
           className="flex shrink-0 items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-200"
@@ -458,9 +420,8 @@ export function MargenesCarta({ puedeEditar, articuloInicial = null }: { puedeEd
         >
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
           <span>
-            Borrador: los gramos de cada plato son una <strong>estimación pendiente de revisar</strong>. No cuentan en las cifras de arriba ni en
-            «Donde ganas poco» hasta que marques el plato como «Revisado» en su detalle.
-            {" "}{borrador.filter((p) => p.revisado).length} de {borrador.length} revisados.
+            Gramos estimados: un plato no cuenta hasta marcarlo «Revisado» en su detalle. {borrador.filter((p) => p.revisado).length} de{" "}
+            {borrador.length} revisados.
           </span>
         </p>
       )}
@@ -496,7 +457,6 @@ export function MargenesCarta({ puedeEditar, articuloInicial = null }: { puedeEd
         articulo={articulo}
         config={d.config}
         hoy={d.hoy}
-        tiendaActiva={d.tienda.activa}
         conIva={conIva}
         puedeEditar={puedeEditar}
         onCerrar={() => setElegido(null)}
