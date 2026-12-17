@@ -23,6 +23,7 @@ import {
   normalizarResenaGbp,
   verificarEstado,
   volverPermitido,
+  destinoVuelta,
   type AjustesContestador,
   type EstadoRespuesta,
   type MensajeChat,
@@ -256,12 +257,12 @@ export async function iniciarConexion(d: Deps, usuario: string, volver: unknown)
 export async function completarConexion(d: Deps, code: unknown, state: unknown, errorGoogle?: string | null): Promise<string> {
   const e = await verificarEstado(state, d.claveEstado, (d.ahora ? d.ahora() : new Date()).getTime());
   if (!e) throw new ErrorAccion(400, "estado_no_valido", "El enlace de conexión ha caducado o no es válido. Vuelve a pulsar «Conectar» en el panel.");
-  const volver = `${e.volver}/super-admin/resenas`;
-  if (errorGoogle) return `${volver}?google=cancelado`;
-  if (!d.oauth || typeof code !== "string" || !code) return `${volver}?google=error`;
+  const volver = (resultado: string) => destinoVuelta(e.volver, resultado);
+  if (errorGoogle) return volver("cancelado");
+  if (!d.oauth || typeof code !== "string" || !code) return volver("error");
   try {
     const t = await canjearCodigo(d.fetch, d.oauth, code);
-    await d.repo.guardarToken({ refresh_token: t.refreshToken, scope: t.scope, email: t.email, creado_por: e.usuario });
+    await d.repo.guardarToken({ refresh_token: t.refreshToken, scope: t.scope, email: t.email, creado_por: e.usuario || null });
     const cambios: Partial<AjustesFila> = { gbp_email: t.email, gbp_conectada_en: ahoraIso(d), gbp_ultimo_error: null };
     try {
       const lista = await crearClienteGbp(d.fetch, t.accessToken).ubicaciones();
@@ -277,10 +278,10 @@ export async function completarConexion(d: Deps, code: unknown, state: unknown, 
       cambios.gbp_ultimo_error = (err as Error).message.slice(0, 300);
     }
     await d.repo.actualizarAjustes(cambios);
-    return `${volver}?google=conectado`;
+    return volver("conectado");
   } catch (err) {
     await d.repo.actualizarAjustes({ gbp_ultimo_error: (err as Error).message.slice(0, 300) }).catch(() => undefined);
-    return `${volver}?google=error`;
+    return volver("error");
   }
 }
 

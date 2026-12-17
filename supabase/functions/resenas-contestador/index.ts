@@ -15,6 +15,8 @@
 //     ciclo                                  → Places + Business Profile + propuestas (+ automáticas)
 //     google_conectar { volver }            → { url } de consentimiento de Google
 //     google_ubicaciones / google_elegir_ubicacion { ubicacion } / google_desconectar
+//   POST (panel de OficiosOsIA, Authorization: Bearer <clave de servicio>) { accion, ... }
+//     las mismas acciones que el super admin (Clientes › Reseñas del panel central).
 //   POST (pg_cron, x-webhook-secret == RESENAS_CRON_SECRET) { accion: "ciclo" }
 //   GET  ?code&state  ← vuelta de Google OAuth; redirige al panel.
 //
@@ -28,6 +30,7 @@
 import { createClient as createClientBase } from "https://esm.sh/@supabase/supabase-js@2";
 import { clienteConAuditoria, conAuditoriaDePeticion } from "../_shared/audit-client.ts";
 import { exigirSuperAdmin } from "../_shared/autorizacion.ts";
+import { esClaveDeServicio } from "../_shared/clave-servicio.ts";
 import { registrarUso } from "../_shared/registrar-uso-ia.ts";
 import { compararTiempoConstante } from "../_shared/tiempo-constante.ts";
 import { crearIaContestador } from "../_shared/resenas/ia.ts";
@@ -199,8 +202,13 @@ Deno.serve(conAuditoriaDePeticion("resenas-contestador", createClientBase, async
     return json(await ciclo(crearDeps(), "cron"));
   }
 
-  const sa = await exigirSuperAdmin(req, { crearCliente: createClient, corsHeaders: cors });
-  if (!sa.ok) return sa.response;
+  // El panel de OficiosOsIA entra con la clave de servicio (sin usuario: lo aprobado queda sin autor).
+  let usuario: string | null = null;
+  if (!(await esClaveDeServicio(req))) {
+    const sa = await exigirSuperAdmin(req, { crearCliente: createClient, corsHeaders: cors });
+    if (!sa.ok) return sa.response;
+    usuario = sa.userId;
+  }
 
   const d = crearDeps();
   try {
@@ -208,11 +216,11 @@ Deno.serve(conAuditoriaDePeticion("resenas-contestador", createClientBase, async
       case "estado": return json(await estado(d));
       case "proponer": return json(await proponer(d, cuerpo.id, cuerpo.indicacion));
       case "guardar": return json(await guardarBorrador(d, cuerpo.id, cuerpo.texto));
-      case "aprobar": return json(await aprobar(d, cuerpo.id, cuerpo.texto, sa.userId, cuerpo.publicar !== false));
-      case "marcar_respondida": return json(await marcarRespondida(d, cuerpo.id, cuerpo.texto, sa.userId));
+      case "aprobar": return json(await aprobar(d, cuerpo.id, cuerpo.texto, usuario, cuerpo.publicar !== false));
+      case "marcar_respondida": return json(await marcarRespondida(d, cuerpo.id, cuerpo.texto, usuario));
       case "descartar": return json(await descartar(d, cuerpo.id));
       case "ciclo": return json(await ciclo(d, "panel"));
-      case "google_conectar": return json(await iniciarConexion(d, sa.userId, cuerpo.volver));
+      case "google_conectar": return json(await iniciarConexion(d, usuario ?? "", cuerpo.volver));
       case "google_ubicaciones": return json(await listarUbicaciones(d));
       case "google_elegir_ubicacion": return json(await elegirUbicacionAccion(d, cuerpo.ubicacion));
       case "google_desconectar": return json(await desconectar(d));

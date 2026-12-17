@@ -241,9 +241,20 @@ export interface EstadoOAuth {
 }
 
 /** Orígenes del panel a los que se puede volver tras conectar con Google. */
+/** Panel central de OficiosOsIA (Clientes › Reseñas), que también puede conectar la cuenta de Google. */
+export function esPanelOficiosOsIA(v: string): boolean {
+  return /^https:\/\/oficios-os-ia(?:-[a-z0-9-]+)?\.vercel\.app$/.test(v);
+}
+
 export function volverPermitido(v: unknown): v is string {
   if (typeof v !== "string") return false;
-  return /^https:\/\/admin-casatomas(?:-[a-z0-9-]+)?\.vercel\.app$/.test(v) || /^http:\/\/localhost:\d{2,5}$/.test(v);
+  return /^https:\/\/admin-casatomas(?:-[a-z0-9-]+)?\.vercel\.app$/.test(v) || esPanelOficiosOsIA(v) || /^http:\/\/localhost:\d{2,5}$/.test(v);
+}
+
+/** A dónde vuelve el navegador tras Google: la pantalla de reseñas del panel que lo pidió. */
+export function destinoVuelta(volver: string, resultado: string): string {
+  const r = encodeURIComponent(resultado);
+  return esPanelOficiosOsIA(volver) ? `${volver}/admin?google=${r}#clientes//resenas` : `${volver}/super-admin/resenas?google=${r}`;
 }
 
 export async function firmarEstado(e: EstadoOAuth, clave: string): Promise<string> {
