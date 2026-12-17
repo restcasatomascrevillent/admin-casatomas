@@ -29,7 +29,7 @@
 
 import { createClient as createClientBase } from "https://esm.sh/@supabase/supabase-js@2";
 import { clienteConAuditoria, conAuditoriaDePeticion } from "../_shared/audit-client.ts";
-import { exigirSuperAdmin } from "../_shared/autorizacion.ts";
+import { esServiceRole, exigirSuperAdmin } from "../_shared/autorizacion.ts";
 import { compararTiempoConstante } from "../_shared/tiempo-constante.ts";
 import { crearLlamadaIa } from "../_shared/logs-web/openai.ts";
 import { entornoDeSupabase } from "../_shared/logs-web/clasificacion.ts";
@@ -215,8 +215,11 @@ Deno.serve(conAuditoriaDePeticion("procesar-logs-web", createClientBase, async (
   // Probar la conexión con Linear: solo un super admin desde el panel.
   if (cuerpo?.accion === "probar_linear") {
     if (req.headers.get("x-webhook-secret") !== null) return json({ ok: false, error: "solo_panel" }, 403);
-    const sa = await exigirSuperAdmin(req, { crearCliente: createClient, corsHeaders: cors });
-    if (!sa.ok) return sa.response;
+    // El panel de OficiosOsIA (Clientes › Logs) llama con la clave service_role del proyecto.
+    if (!esServiceRole(req)) {
+      const sa = await exigirSuperAdmin(req, { crearCliente: createClient, corsHeaders: cors });
+      if (!sa.ok) return sa.response;
+    }
     return json(await probarConexion({ apiKey: LINEAR_API_KEY }));
   }
 
@@ -225,7 +228,8 @@ Deno.serve(conAuditoriaDePeticion("procesar-logs-web", createClientBase, async (
   if (secreto !== null) {
     if (!CRON_SECRET) return json({ ok: false, error: "falta_secreto" }, 500);
     if (!compararTiempoConstante(secreto, CRON_SECRET)) return json({ ok: false, error: "no_autorizado" }, 401);
-  } else {
+  } else if (!esServiceRole(req)) {
+    // Sin secreto: super admin desde su panel, o el panel de OficiosOsIA con la clave service_role.
     const sa = await exigirSuperAdmin(req, { crearCliente: createClient, corsHeaders: cors });
     if (!sa.ok) return sa.response;
   }

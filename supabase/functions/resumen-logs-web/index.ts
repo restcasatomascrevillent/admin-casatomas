@@ -13,7 +13,7 @@
 
 import { createClient as createClientBase } from "https://esm.sh/@supabase/supabase-js@2";
 import { clienteConAuditoria, conAuditoriaDePeticion } from "../_shared/audit-client.ts";
-import { exigirSuperAdmin } from "../_shared/autorizacion.ts";
+import { esServiceRole, exigirSuperAdmin } from "../_shared/autorizacion.ts";
 import { crearLlamadaIa } from "../_shared/logs-web/openai.ts";
 import { cifrasParaIa, interpretarResumen, mensajesResumen, type Comportamiento } from "./resumen.ts";
 
@@ -31,7 +31,8 @@ const restarDias = (f: string, n: number) => new Date(Date.parse(`${f}T00:00:00Z
 Deno.serve(conAuditoriaDePeticion("resumen-logs-web", createClientBase, async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   if (req.method !== "POST") return json({ ok: false, error: "metodo_no_permitido" }, 405);
-  const sa = await exigirSuperAdmin(req, { crearCliente: createClient, corsHeaders: cors });
+  // El panel de OficiosOsIA (Clientes › Logs) llama con la clave service_role: sin usuario (creado_por null).
+  const sa = esServiceRole(req) ? { ok: true as const, userId: null } : await exigirSuperAdmin(req, { crearCliente: createClient, corsHeaders: cors });
   if (!sa.ok) return sa.response;
 
   const cuerpo = await req.json().catch(() => ({}));
