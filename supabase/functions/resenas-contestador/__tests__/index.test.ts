@@ -47,6 +47,7 @@ vi.mock("../../_shared/audit-client.ts", () => ({
 vi.mock("https://esm.sh/@supabase/supabase-js@2", () => ({ createClient: () => h.cliente() }));
 vi.mock("https://esm.sh/@supabase/supabase-js@2.57.4", () => ({ createClient: () => h.cliente() }));
 
+const SECRETA = "sb_secret_clave_buena_de_este_proyecto";
 const ENV: Record<string, string> = {
   SUPABASE_URL: "https://ejemplo.supabase.co",
   SUPABASE_ANON_KEY: "anon",
@@ -57,8 +58,13 @@ const ENV: Record<string, string> = {
 
 beforeAll(async () => {
   vi.stubGlobal("Deno", { env: { get: (n: string) => ENV[n] }, serve: (fn: (r: Request) => Promise<Response>) => { h.estado.handler = fn; } });
-  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     h.estado.fetchs.push(String(url));
+    // Auth admin de este proyecto: solo acepta la clave secreta buena.
+    if (String(url).includes("/auth/v1/admin/users")) {
+      const apikey = (init?.headers as Record<string, string> | undefined)?.apikey;
+      return new Response("{}", { status: apikey === SECRETA ? 200 : 401 });
+    }
     if (String(url).includes("api.openai.com")) {
       return new Response(JSON.stringify({ choices: [{ message: { content: "Gracias, Ana. El equipo de Casa Tomás" } }], usage: { prompt_tokens: 300, completion_tokens: 40 } }));
     }
@@ -118,5 +124,28 @@ describe("resenas-contestador · super admin", () => {
   });
   it("acción desconocida → 400", async () => {
     expect((await llamar({ accion: "borrarlo-todo" }, SA)).status).toBe(400);
+  });
+});
+
+describe("resenas-contestador · panel de OficiosOsIA (clave de servicio)", () => {
+  it("con la service role entra sin usuario y aprueba sin autor", async () => {
+    const res = await llamar({ accion: "aprobar", id: "11111111-1111-4111-8111-111111111111", texto: "Gracias, Ana.", publicar: false }, { Authorization: "Bearer service-role-secreta" });
+    expect(res.status).toBe(200);
+    expect(h.estado.updates.find((u) => u.tabla === "resenas")?.cambios).toMatchObject({ respuesta_estado: "aprobada", respuesta_aprobada_por: null });
+    expect(h.estado.fetchs).toEqual([]);
+  });
+  it("con una clave secreta nueva válida (sb_secret_) entra tras comprobarla en Auth", async () => {
+    const res = await llamar({ accion: "estado" }, { Authorization: `Bearer ${SECRETA}` });
+    expect(res.status).toBe(200);
+    expect(h.estado.fetchs).toEqual(["https://ejemplo.supabase.co/auth/v1/admin/users?page=1&per_page=1"]);
+  });
+  it("una clave secreta que Auth no reconoce → 401", async () => {
+    const res = await llamar({ accion: "estado" }, { Authorization: "Bearer sb_secret_inventada_que_no_vale_nada" });
+    expect(res.status).toBe(401);
+  });
+  it("puede pedir la conexión de Google volviendo al panel central", async () => {
+    const res = await llamar({ accion: "google_conectar", volver: "https://oficios-os-ia.vercel.app" }, { Authorization: "Bearer service-role-secreta" });
+    // Sin credenciales de Google en este entorno: lo importante es que pasa la puerta y el origen.
+    expect(res.status).toBe(503);
   });
 });

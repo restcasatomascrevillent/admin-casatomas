@@ -12,6 +12,7 @@ import {
   textoOriginalGbp,
   verificarEstado,
   volverPermitido,
+  destinoVuelta,
   type AjustesContestador,
   type Resena,
 } from "../contestador";
@@ -186,7 +187,16 @@ describe("estado firmado del OAuth", () => {
     expect(volverPermitido("http://localhost:8080")).toBe(true);
     expect(volverPermitido("https://evil.com")).toBe(false);
     expect(volverPermitido("https://admin-casatomas.vercel.app.evil.com")).toBe(false);
+    expect(volverPermitido("https://oficios-os-ia.vercel.app")).toBe(true);
+    expect(volverPermitido("https://oficios-os-ia.vercel.app.evil.com")).toBe(false);
     const s = await firmarEstado({ ...e, volver: "https://evil.com" }, "clave");
     expect(await verificarEstado(s, "clave", 1_000)).toBeNull();
+  });
+});
+
+describe("destinoVuelta", () => {
+  it("vuelve a la pantalla de reseñas del panel que pidió la conexión", () => {
+    expect(destinoVuelta("https://admin-casatomas.vercel.app", "conectado")).toBe("https://admin-casatomas.vercel.app/super-admin/resenas?google=conectado");
+    expect(destinoVuelta("https://oficios-os-ia.vercel.app", "error")).toBe("https://oficios-os-ia.vercel.app/admin?google=error#clientes//resenas");
   });
 });
