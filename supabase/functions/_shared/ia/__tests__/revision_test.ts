@@ -22,7 +22,7 @@ import { crearPasoClaude, ErrorClaudeRepetible, usageDeError } from "../pasoChat
 import type { AcumuladorUso } from "../../registrar-uso-ia.ts";
 
 // deno-lint-ignore no-explicit-any
-type Json = any;
+type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 const mensaje = (extra: Record<string, unknown> = {}) => ({
   id: "msg",

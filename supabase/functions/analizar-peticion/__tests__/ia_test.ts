@@ -9,7 +9,7 @@ import { analizarConIa, iaConClaude } from "../ia.ts";
 import { PROMPT_SISTEMA, type PeticionParaIa } from "../prompt.ts";
 
 // deno-lint-ignore no-explicit-any
-type Json = any;
+type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 const PETICION = {
   titulo: "No carga el calendario",
   prioridad: "alta",

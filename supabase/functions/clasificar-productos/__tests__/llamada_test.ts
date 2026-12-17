@@ -10,7 +10,7 @@ import { crearLlamarModelo } from "../llamada.ts";
 import { esquemaParaClaude } from "../../_shared/ia/esquema.ts";
 
 // deno-lint-ignore no-explicit-any
-type Json = any;
+type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 const FUNCION = "clasificar-productos";
 // Recorte de ESQUEMA_CLASIFICACION (clasificacion.ts no pasa el chequeo de tipos de Deno).
 const ESQUEMA_CLASIFICACION = {

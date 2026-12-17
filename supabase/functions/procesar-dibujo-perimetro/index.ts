@@ -245,7 +245,7 @@ Las coordenadas deben estar en metros. Intenta crear un perímetro cerrado y coh
 
     // La llamada de siempre a OpenAI: el JSON leído, o la respuesta de error ya hecha.
     // deno-lint-ignore no-explicit-any
-    const llamarOpenAI = async (): Promise<{ result: any } | { respuesta: Response }> => {
+    const llamarOpenAI = async (): Promise<{ result: any } | { respuesta: Response }> => { // eslint-disable-line @typescript-eslint/no-explicit-any
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 30000);
       let response: Response;
@@ -340,7 +340,7 @@ Las coordenadas deben estar en metros. Intenta crear un perímetro cerrado y coh
     // confiar en el campo `length`: es la misma cuenta, pero hecha por
     // nosotros, y así no puede quedar descuadrado respecto a las coordenadas.
     // deno-lint-ignore no-explicit-any
-    const wallsInMeters = result.walls.map((wall: any) => {
+    const wallsInMeters = result.walls.map((wall: any) => { // eslint-disable-line @typescript-eslint/no-explicit-any
       const x1 = parseFloat(wall.x1);
       const y1 = parseFloat(wall.y1);
       const x2 = parseFloat(wall.x2);
@@ -349,7 +349,7 @@ Las coordenadas deben estar en metros. Intenta crear un perímetro cerrado y coh
     });
 
     // deno-lint-ignore no-explicit-any
-    const cornersInMeters = result.corners.map((corner: any) => ({
+    const cornersInMeters = result.corners.map((corner: any) => ({ // eslint-disable-line @typescript-eslint/no-explicit-any
       x: parseFloat(corner.x),
       y: parseFloat(corner.y),
     }));

@@ -13,7 +13,7 @@ import { conClaude, FUNCION, lectorEnv, pedirIa } from "../ia.ts";
 import { ESQUEMA_TEXTOS } from "../prompts.ts";
 
 // deno-lint-ignore no-explicit-any
-type Json = any;
+type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 const FOTO = "https://sfonaclosuafvlhutkon.supabase.co/storage/v1/object/sign/rrss/p/foto.jpg?token=abc";
 const MENSAJES = [
   { role: "system" as const, content: "Instrucciones permanentes" },

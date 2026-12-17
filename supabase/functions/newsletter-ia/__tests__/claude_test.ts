@@ -10,7 +10,7 @@ import { conClaude, ErrorOpenAI, FUNCION, lectorEnv, pedirPropuesta } from "../i
 import { SISTEMA } from "../prompts.ts";
 
 // deno-lint-ignore no-explicit-any
-type Json = any;
+type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 const PROPUESTA = { tipo: "evento", titulo: "Cena", bloques: [] };
 const MENSAJES = [
   { role: "system" as const, content: SISTEMA },

@@ -6,7 +6,7 @@ import { crearPasoClaude, ErrorClaudeRepetible, traducirMensajes } from "../paso
 import { TOOLS } from "../../../chat-facturas/herramientas.ts";
 
 // deno-lint-ignore no-explicit-any
-type Json = any;
+type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 function fetchFalso(respuestas: Array<{ status?: number; cuerpo: Json }>) {
   const peticiones: Json[] = [];

@@ -61,7 +61,7 @@ import {
 } from "./config.ts";
 
 // deno-lint-ignore no-explicit-any
-type Json = any;
+type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 /** Mensaje de asistente con la forma de Chat Completions (+ el content original de Claude). */
 export interface MensajeAsistenteIa {
@@ -81,10 +81,10 @@ export interface UsageClaude {
 
 export interface PeticionPaso {
   // deno-lint-ignore no-explicit-any
-  mensajes: any[];
+  mensajes: any[]; // eslint-disable-line @typescript-eslint/no-explicit-any
   /** TOOLS de OpenAI ({ type: "function", function: { name, description, parameters } }). */
   // deno-lint-ignore no-explicit-any
-  herramientas: any[];
+  herramientas: any[]; // eslint-disable-line @typescript-eslint/no-explicit-any
   /** true: el modelo no puede pedir más herramientas (tool_choice "none"). */
   sinHerramientas: boolean;
   /** Tope de TEXTO de la respuesta (el de OpenAI); se le suma el margen de razonamiento. */
@@ -124,7 +124,7 @@ export function usageDeError(e: unknown): UsageClaude | null {
 
 function esClaseDelSdk(e: unknown, nombre: string): boolean {
   // deno-lint-ignore no-explicit-any
-  const clase = (Anthropic as any)?.[nombre];
+  const clase = (Anthropic as any)?.[nombre]; // eslint-disable-line @typescript-eslint/no-explicit-any
   return typeof clase === "function" && e instanceof clase;
 }
 
@@ -150,7 +150,7 @@ const ent = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 
 
 /** TOOLS de OpenAI → herramientas de Claude (mismo nombre, descripción y esquema; sin strict). */
 // deno-lint-ignore no-explicit-any
-export function herramientasParaClaude(tools: any[]): Anthropic.Tool[] {
+export function herramientasParaClaude(tools: any[]): Anthropic.Tool[] { // eslint-disable-line @typescript-eslint/no-explicit-any
   return (tools ?? []).filter((t) => t?.function?.name).map((t) => ({
     name: t.function.name,
     description: t.function.description ?? "",
@@ -180,7 +180,7 @@ function textoDe(c: unknown): string {
  * cabecera. Los system se juntan arriba en orden (el primero con cache_control).
  */
 // deno-lint-ignore no-explicit-any
-export function traducirMensajes(mensajes: any[]): { sistema: Anthropic.TextBlockParam[]; mensajes: Anthropic.MessageParam[] } {
+export function traducirMensajes(mensajes: any[]): { sistema: Anthropic.TextBlockParam[]; mensajes: Anthropic.MessageParam[] } { // eslint-disable-line @typescript-eslint/no-explicit-any
   const sistema: Anthropic.TextBlockParam[] = [];
   const salida: Anthropic.MessageParam[] = [];
   let resultados: Anthropic.ToolResultBlockParam[] = [];

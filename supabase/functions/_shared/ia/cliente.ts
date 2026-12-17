@@ -420,7 +420,7 @@ interface ContextoClaude {
 /** `e instanceof Anthropic[nombre]`, sin romper si el SDK (o un doble de pruebas) no trae esa clase. */
 export function esErrorDelSdk(e: unknown, nombre: string): boolean {
   // deno-lint-ignore no-explicit-any
-  const clase = (Anthropic as any)?.[nombre];
+  const clase = (Anthropic as any)?.[nombre]; // eslint-disable-line @typescript-eslint/no-explicit-any
   return typeof clase === "function" && e instanceof clase;
 }
 

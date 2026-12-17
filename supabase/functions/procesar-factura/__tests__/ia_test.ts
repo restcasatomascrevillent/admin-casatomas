@@ -8,7 +8,7 @@ import { configModelo } from "../modelo.ts";
 import { RECUENTO_FILAS_SCHEMA, VERIFICACION_PIE_SCHEMA } from "../esquema.ts";
 
 // deno-lint-ignore no-explicit-any
-type Json = any;
+type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 const PIE = {
   ultimo_texto_visible: "TOTAL 110,00", fila_total_impresa: true, total_citado: "110,00",

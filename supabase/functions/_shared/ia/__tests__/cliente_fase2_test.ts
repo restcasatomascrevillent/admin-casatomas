@@ -489,13 +489,13 @@ const RESPUESTA_CON_FUENTES = mensaje({
 
 Deno.test("fuentes: URLs únicas y en orden de resultados y citas; error de búsqueda ignorado", () => {
   // deno-lint-ignore no-explicit-any
-  assertEquals(fuentesDe(RESPUESTA_CON_FUENTES.content as any), [
+  assertEquals(fuentesDe(RESPUESTA_CON_FUENTES.content as any), [ // eslint-disable-line @typescript-eslint/no-explicit-any
     "https://www.robertparker.com/a",
     "https://tienda.es/b",
     "https://otra.com/c",
   ]);
   // deno-lint-ignore no-explicit-any
-  assertEquals(fuentesDe([{ type: "text", text: "hola" }] as any), []);
+  assertEquals(fuentesDe([{ type: "text", text: "hola" }] as any), []); // eslint-disable-line @typescript-eslint/no-explicit-any
 });
 
 Deno.test("fuentes: generarJson las devuelve, también las de antes de un pause_turn", async () => {

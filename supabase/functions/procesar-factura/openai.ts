@@ -59,7 +59,7 @@ export interface UsoLlamada {
   operacion: "vision" | "embedding";
   modelo: string;
   // deno-lint-ignore no-explicit-any
-  usage: any;
+  usage: any; // eslint-disable-line @typescript-eslint/no-explicit-any
   duracionMs: number;
   /** Quién atendió la llamada. Sin el campo, OpenAI (como siempre). El `usage` de Claude va en su dialecto. */
   proveedor?: "openai" | "anthropic";
@@ -91,7 +91,7 @@ export interface GastoClaude {
 export interface PeticionVisionIa {
   etapa: EtapaOcr;
   // deno-lint-ignore no-explicit-any
-  mensajes: any[];
+  mensajes: any[]; // eslint-disable-line @typescript-eslint/no-explicit-any
   /** El `json_schema` de OpenAI tal cual ({ name, strict, schema }). */
   esquema: unknown;
   maxTokens: number;
@@ -123,13 +123,13 @@ export interface DependenciasOpenAI {
 }
 
 // deno-lint-ignore no-explicit-any
-export type BloqueContenido = any;
+export type BloqueContenido = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 export interface ClienteOpenAI {
   readonly config: ConfigModelo;
   readonly uso: UsoAcumulado;
   // deno-lint-ignore no-explicit-any
-  llamarVision(mensajes: any[], esquema?: unknown, maxTokens?: number, etapa?: EtapaOcr): Promise<unknown>;
+  llamarVision(mensajes: any[], esquema?: unknown, maxTokens?: number, etapa?: EtapaOcr): Promise<unknown>; // eslint-disable-line @typescript-eslint/no-explicit-any
   verificarPie(bloque: BloqueContenido): Promise<VerificacionPie | null>;
   contarFilas(bloque: BloqueContenido, texto?: string): Promise<RecuentoFilas | null>;
   embed(input: string | string[]): Promise<number[][]>;
@@ -173,7 +173,7 @@ export function crearClienteOpenAI(deps: DependenciasOpenAI): ClienteOpenAI {
   };
 
   // deno-lint-ignore no-explicit-any
-  const anotar = (json: any, etapa: EtapaOcr, t0: number) => {
+  const anotar = (json: any, etapa: EtapaOcr, t0: number) => { // eslint-disable-line @typescript-eslint/no-explicit-any
     avisar(etapa, "vision", cfg.modelo, json?.usage, t0);
     uso.llamadas++;
     uso.tokensEntrada += Number(json?.usage?.prompt_tokens ?? 0);
@@ -208,7 +208,7 @@ export function crearClienteOpenAI(deps: DependenciasOpenAI): ClienteOpenAI {
   const porIa = (
     etapa: EtapaOcr,
     // deno-lint-ignore no-explicit-any
-    mensajes: any[],
+    mensajes: any[], // eslint-disable-line @typescript-eslint/no-explicit-any
     esquema: unknown,
     maxTokens: number,
     openai: () => Promise<unknown>,
@@ -231,13 +231,13 @@ export function crearClienteOpenAI(deps: DependenciasOpenAI): ClienteOpenAI {
   }
 
   // deno-lint-ignore no-explicit-any
-  function llamarVision(mensajes: any[], esquema?: unknown, maxTokens?: number, etapa: EtapaOcr = "lectura"): Promise<unknown> {
+  function llamarVision(mensajes: any[], esquema?: unknown, maxTokens?: number, etapa: EtapaOcr = "lectura"): Promise<unknown> { // eslint-disable-line @typescript-eslint/no-explicit-any
     return porIa(etapa, mensajes, esquema ?? DOCUMENTO_JSON_SCHEMA, maxTokens ?? cfg.maxTokensExtraccion, () =>
       llamarVisionOpenAI(mensajes, esquema, maxTokens, etapa));
   }
 
   // deno-lint-ignore no-explicit-any
-  async function llamarVisionOpenAI(mensajes: any[], esquema?: unknown, maxTokens?: number, etapa: EtapaOcr = "lectura"): Promise<unknown> {
+  async function llamarVisionOpenAI(mensajes: any[], esquema?: unknown, maxTokens?: number, etapa: EtapaOcr = "lectura"): Promise<unknown> { // eslint-disable-line @typescript-eslint/no-explicit-any
     const t0 = Date.now();
     const res = await postConReintento(`${OPENAI}/chat/completions`, JSON.stringify({
         model: cfg.modelo,
@@ -391,7 +391,7 @@ export function crearClienteOpenAI(deps: DependenciasOpenAI): ClienteOpenAI {
       ) / 1e6;
       avisar("embeddings", "embedding", MODELO_EMBEDDINGS, json?.usage, t0);
       // deno-lint-ignore no-explicit-any
-      for (const d of json.data) salida.push((d as any).embedding);
+      for (const d of json.data) salida.push((d as any).embedding); // eslint-disable-line @typescript-eslint/no-explicit-any
     }
     return salida;
   }

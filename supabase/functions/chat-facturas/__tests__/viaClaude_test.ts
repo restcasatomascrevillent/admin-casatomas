@@ -11,7 +11,7 @@ import { bloqueArchivo, ESQUEMA_PRESUPUESTO, leerPresupuesto } from "../presupue
 import { confirmarParejas } from "../hoja.ts";
 
 // deno-lint-ignore no-explicit-any
-type Json = any;
+type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 const ANTHROPIC = { IA_PROVEEDOR_CHAT_FACTURAS: "anthropic", ANTHROPIC_API_KEY_CHAT: "sk-ant-chat" };
 
