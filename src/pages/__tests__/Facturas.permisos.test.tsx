@@ -37,6 +37,7 @@ vi.mock("@/components/analisis/margenes/MargenesCarta", () => ({
 }));
 vi.mock("@/components/facturas/SubidaFacturas", () => ({ SubidaFacturas: () => <p data-testid="subida">Subida</p> }));
 vi.mock("@/components/facturas/GastoIaPestana", () => ({ GastoIaPestana: () => <span data-testid="gasto-ia-pestana">gasto IA</span> }));
+vi.mock("@/components/facturas/RevisionIaPestana", () => ({ RevisionIaPestana: () => <span data-testid="revision-ia-pestana">revisión IA</span> }));
 vi.mock("@/components/facturas/MonitorGastoIA", () => ({ MonitorGastoIA: () => <span data-testid="monitor-ocr">gasto lectura</span> }));
 vi.mock("@/components/avisos/BotonAvisosSeccion", () => ({ BotonAvisosSeccion: () => <button type="button">Avisos de facturas</button> }));
 vi.mock("@/components/ayuda/BotonAyuda", () => ({ BotonAyuda: () => <button type="button">Ayuda</button> }));

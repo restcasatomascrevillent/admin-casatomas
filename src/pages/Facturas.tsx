@@ -5,6 +5,7 @@ import { SubidaFacturas } from "@/components/facturas/SubidaFacturas";
 import { ChatFacturas, ChatFacturasRef } from "@/components/facturas/ChatFacturas";
 import { TabCompras } from "@/components/facturas/compras/TabCompras";
 import { GastoIaPestana } from "@/components/facturas/GastoIaPestana";
+import { RevisionIaPestana } from "@/components/facturas/RevisionIaPestana";
 import { MonitorGastoIA } from "@/components/facturas/MonitorGastoIA";
 import { BotonAyuda } from "@/components/ayuda/BotonAyuda";
 import { BotonAvisosSeccion } from "@/components/avisos/BotonAvisosSeccion";
@@ -223,7 +224,11 @@ const Facturas = () => {
                 {/* El gasto del chatbot es de la IA: solo con «Editar». Sin él, un hueco empuja lo demás a la derecha.
                     En Análisis, con la barra única, solo en pantallas muy anchas (no cabe en 1280). */}
                 {permisos.editar ? (
-                  <GastoIaPestana className={barraUnica ? "hidden 2xl:flex" : "ml-auto"} />
+                  <>
+                    <GastoIaPestana className={barraUnica ? "hidden 2xl:flex" : "ml-auto"} />
+                    {/* Revisión diaria del chat IA (17/12/2026): «IA 92 % bien» o «IA · 2 por mirar»; abre el detalle. */}
+                    <RevisionIaPestana className={barraUnica ? "hidden 2xl:flex" : undefined} />
+                  </>
                 ) : (
                   !barraUnica && <span className="ml-auto" aria-hidden="true" />
                 )}

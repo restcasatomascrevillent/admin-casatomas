@@ -59,6 +59,12 @@ vi.mock("@/hooks/useGastoIa", () => ({
 }));
 
 vi.mock("@/hooks/useEstadisticasLectura", () => ({ useEstadisticasLectura: () => ({ data: null }) }));
+// Revisión diaria del chat IA (botón junto al gasto): sin revisiones todavía.
+vi.mock("@/hooks/useRevisionChatIa", () => ({
+  useRevisionChatIa: () => ({ data: undefined, isLoading: false, error: null }),
+  useDecidirRevision: () => ({ mutate: vi.fn(), isPending: false }),
+  useRevisarAhora: () => ({ mutate: vi.fn(), isPending: false }),
+}));
 
 const rol = { isAdmin: false };
 // Con «Editar» en Facturas (todo, como siempre); los perfiles de permisos, en Facturas.permisos.test.tsx.

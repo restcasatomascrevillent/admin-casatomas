@@ -112,6 +112,8 @@ export const variableEsfuerzo = (funcion: string) => `IA_ESFUERZO_${sufijoEnv(fu
 /** Modelo por defecto de cada función. Lo que no está aquí va con Haiku 5.5. */
 export const MODELO_POR_FUNCION: Readonly<Record<string, ModeloClaude>> = {
   "chat-facturas": MODELO_OPUS,
+  // Revisa las respuestas del chat de Facturas: al menos tan capaz como el propio chat.
+  "revisar-chat-ia": MODELO_OPUS,
   "buscar-puntuacion-parker": MODELO_OPUS,
   "extraer-vino-foto": MODELO_OPUS,
   "procesar-factura": MODELO_SONNET,

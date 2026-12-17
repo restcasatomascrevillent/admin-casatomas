@@ -19,6 +19,7 @@ import type { Conversacion, MensajeChat } from "@/hooks/useChatFacturas";
 import type { GraficaIa } from "@/lib/facturas/graficasCopiloto";
 import { ConversacionesList } from "../ConversacionesList";
 import { GastoIaPestana } from "../GastoIaPestana";
+import { RevisionIaPestana } from "../RevisionIaPestana";
 import { PanelCopiloto } from "./PanelCopiloto";
 import { esTactil, useFocoAlCerrar } from "../analisis/desplazar";
 
@@ -151,7 +152,11 @@ export function CopilotoLateral({
             se abra el chat»). */}
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/60 pl-4 pr-1 text-xs text-muted-foreground" data-testid="copiloto-gasto">
           <span>Coste de la IA</span>
-          <GastoIaPestana />
+          <span className="flex items-center">
+            {/* Revisión diaria de las respuestas (17/12/2026). */}
+            <RevisionIaPestana />
+            <GastoIaPestana />
+          </span>
         </div>
         {verHistorial ? (
           <div className="min-h-0 flex-1 overflow-y-auto">
