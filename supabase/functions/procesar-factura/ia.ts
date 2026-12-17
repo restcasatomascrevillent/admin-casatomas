@@ -12,12 +12,16 @@
 //      Structured Outputs (el `schema` del json_schema de OpenAI; el cliente
 //      lo adapta con esquemaParaClaude). Imagen/PDF con mensajesDesdeOpenAI.
 //
-//  Vuelve a OpenAI (aviso en el log) además de los casos del cliente común:
+//  Vuelve a OpenAI (aviso en el log) además de los casos del cliente común
+//  (que ya incluyen un 400 por el esquema o por la imagen):
 //    · mensajes que Claude no admite (HEIC/HEIF u otro formato de imagen: el
-//      OCR no los convierte antes, así que esas lecturas van por OpenAI);
-//    · un 400 de Claude por el esquema (compilación de la gramática de
-//      salidas estructuradas): con el esquema grande del documento puede
-//      pasar y no debe tumbar la lectura.
+//      OCR no los convierte antes, así que esas lecturas van por OpenAI).
+//
+//  Tiempos (revisión del 17/12/2026): un solo intento por etapa (sin
+//  reintentos del SDK) y un límite COMÚN a todas las etapas de un mismo
+//  cliente (lectura, relectura, pie y contador van en serie), que empieza a
+//  contar en la primera llamada: PLAZO_OCR_MS. La lectura con max_tokens
+//  32.000 va en streaming (cliente común, UMBRAL_STREAMING).
 //
 //  El gasto de Claude no lo registra el cliente común: se le pasa un
 //  acumulador propio y aquí se convierte en GastoClaude para que openai.ts lo
@@ -55,9 +59,14 @@ function esquemaDe(esquema: unknown): EsquemaJson | undefined {
   return e as EsquemaJson;
 }
 
-const esErrorDeEsquema = (e: unknown) => {
-  const m = `${(e as Error)?.message ?? e}`;
-  return /^Claude 400/.test(m) && /schema|grammar|json_schema|output_config|format|complex/i.test(m);
+/** Tope de todas las etapas de un cliente OCR juntas (worker de 150 s). */
+export const PLAZO_OCR_MS = 135_000;
+/** Timeout del único intento de cada etapa (lo que quede del plazo si es menos). */
+export const TIMEOUT_ETAPA_MS: Readonly<Record<string, number>> = {
+  lectura: 110_000,
+  relectura: 110_000,
+  pie: 40_000,
+  contador: 40_000,
 };
 
 /**
@@ -69,8 +78,10 @@ const esErrorDeEsquema = (e: unknown) => {
 export function crearViaIaOcr(funcion: string, deps: DependenciasIa = {}): ViaIaOcr {
   const env = deps.env ?? envDeDeno;
   const avisar = deps.avisar ?? ((m: string) => console.warn(m));
+  let limite: number | null = null;
   return async (p: PeticionVisionIa): Promise<unknown> => {
     if (proveedorDeFuncion(funcion, env) !== "anthropic") return p.openai();
+    limite ??= Date.now() + PLAZO_OCR_MS;
 
     let conversion: ReturnType<typeof mensajesDesdeOpenAI>;
     try {
@@ -94,14 +105,10 @@ export function crearViaIaOcr(funcion: string, deps: DependenciasIa = {}): ViaIa
         openai: p.openai,
         desdeClaude: (r) => r.datos,
         registro: { operacion: "vision", acumulador },
-        deps,
+        deps: { maxReintentos: 0, timeoutMs: TIMEOUT_ETAPA_MS[p.etapa] ?? 110_000, limite, ...deps },
       });
     } catch (e) {
       fallo = true;
-      if (esErrorDeEsquema(e)) {
-        avisar(`[ia] ${funcion}/${p.etapa}: Claude no admite el esquema (${`${(e as Error)?.message ?? e}`.slice(0, 200)}); se repite con OpenAI`);
-        return p.openai();
-      }
       throw e;
     } finally {
       if (!acumulador.vacio) {

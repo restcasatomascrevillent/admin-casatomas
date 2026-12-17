@@ -5,7 +5,8 @@
 import { assert, assertEquals } from "https://deno.land/std@0.168.0/testing/asserts.ts";
 import { acumuladorClaude } from "../../_shared/ia/cliente.ts";
 import { MODELO_HAIKU, MODELO_OPUS, MODELO_SONNET } from "../../_shared/ia/config.ts";
-import { crearViaJsonClaude, envConfirmar, sinTiposEnLista } from "../viaClaude.ts";
+import { crearViaJsonClaude, envConfirmar } from "../viaClaude.ts";
+import { esquemaParaClaude } from "../../_shared/ia/esquema.ts";
 import { bloqueArchivo, ESQUEMA_PRESUPUESTO, leerPresupuesto } from "../presupuesto.ts";
 import { confirmarParejas } from "../hoja.ts";
 
@@ -46,8 +47,8 @@ Deno.test("sin el interruptor no hay via (OpenAI de siempre)", () => {
   assertEquals(crearViaJsonClaude({ acumulador: acumuladorClaude("chat-facturas", "chat", otro), env: otro }), undefined);
 });
 
-Deno.test("sinTiposEnLista: tipos con null a anyOf y enum sin null en la rama no nula", () => {
-  const e = sinTiposEnLista(ESQUEMA_PRESUPUESTO.schema) as Json;
+Deno.test("esquemaParaClaude (cliente común): tipos con null a anyOf y enum sin null en la rama no nula", () => {
+  const e = esquemaParaClaude(ESQUEMA_PRESUPUESTO.schema as Json) as Json;
   assertEquals(e.properties.proveedor.anyOf, [{ type: "string" }, { type: "null" }]);
   assertEquals(e.properties.proveedor.description, "Nombre del proveedor que emite el presupuesto");
   const cu = e.properties.lineas.items.properties.contenido_unidad;

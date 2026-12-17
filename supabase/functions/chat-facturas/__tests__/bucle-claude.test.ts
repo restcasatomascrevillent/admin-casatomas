@@ -4,7 +4,7 @@
 // _shared/ia/__tests__/pasoChatClaude_test.ts.
 import { describe, expect, it } from "vitest";
 import { ejecutarConversacion, MAX_PASOS, type EstadoUso } from "../bucle.ts";
-import type { PasoChatIa, PeticionPaso } from "../../_shared/ia/pasoChatClaude.ts";
+import { ErrorClaudeRepetible, type PasoChatIa, type PeticionPaso } from "../../_shared/ia/pasoChatClaude.ts";
 
 function acumulador(modelo: string) {
   return {
@@ -112,6 +112,54 @@ describe("chat-facturas · bucle con Claude", () => {
     expect(cuerpos[0].model).toBe("gpt-4.1-mini");
     expect(claude.estado).toBe("error");
     expect((uso.usosChat[0] as Cualquiera).llamadas).toBe(1);
+  });
+
+  it("refusal en la primera ronda: su usage se suma al acumulador de Claude antes de repetir con OpenAI", async () => {
+    const usageRefusal = { input_tokens: 700, output_tokens: 15, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
+    const err = new ErrorClaudeRepetible("Claude rechazó la petición (refusal)", "refusal", usageRefusal, "claude-opus-5-5");
+    const { paso } = pasoFalso([err]);
+    const f = (async () =>
+      new Response(JSON.stringify({ choices: [{ message: { role: "assistant", content: "Con OpenAI." } }], usage: { prompt_tokens: 10, completion_tokens: 2 } }))) as unknown as typeof fetch;
+    const uso = estado("gpt-4.1-mini");
+    const claude = acumulador("claude-opus-5-5") as Cualquiera;
+    const traza = { llamadas: [], herramientas: [] } as Cualquiera;
+    const r = await ejecutarConversacion({
+      supabase: supabaseFalso(), claveOpenAI: "x", mensaje: "¿cuánto he gastado?", modelo: "gpt-4.1-mini", uso,
+      fetchImpl: f, hoy: "2026-12-17", ia: { paso, acumulador: claude }, traza,
+    });
+    expect(r.respuesta).toBe("Con OpenAI.");
+    expect(claude.llamadas).toBe(1);
+    expect(claude.prompt).toBe(700);
+    expect(claude.completion).toBe(15);
+    expect(claude.estado).toBe("error");
+    expect(traza.llamadas[0].usage).toEqual(usageRefusal);
+  });
+
+  it("tras volver de Claude a OpenAI, el acumulador activo es el de OpenAI (el que hay que marcar si falla)", async () => {
+    const err = Object.assign(new Error("Claude 529: saturado"), { repetirConOpenAI: true });
+    const { paso } = pasoFalso([err]);
+    const f = (async () => new Response("caído", { status: 500 })) as unknown as typeof fetch;
+    const uso = estado("gpt-4.1-mini");
+    const openai = uso.usosChat[0];
+    const claude = acumulador("claude-opus-5-5") as Cualquiera;
+    await expect(ejecutarConversacion({
+      supabase: supabaseFalso(), claveOpenAI: "x", mensaje: "¿cuánto he gastado?", modelo: "gpt-4.1-mini", uso,
+      fetchImpl: f, hoy: "2026-12-17", ia: { paso, acumulador: claude },
+    })).rejects.toThrow("OpenAI chat 500");
+    // usosChat termina en el de Claude, pero el activo es el de OpenAI.
+    expect(uso.usosChat.at(-1)).toBe(claude);
+    expect(uso.activo).toBe(openai);
+  });
+
+  it("con Claude sin fallos, el activo es el acumulador de Claude", async () => {
+    const { paso } = pasoFalso([{ role: "assistant", content: "Hola." }]);
+    const uso = estado("gpt-4.1-mini");
+    const claude = acumulador("claude-opus-5-5") as Cualquiera;
+    await ejecutarConversacion({
+      supabase: supabaseFalso(), claveOpenAI: "x", mensaje: "hola", modelo: "gpt-4.1-mini", uso,
+      fetchImpl: fetchProhibido, hoy: "2026-12-17", ia: { paso, acumulador: claude },
+    });
+    expect(uso.activo).toBe(claude);
   });
 
   it("un fallo de Claude a mitad de la conversación NO se repite con OpenAI", async () => {

@@ -42,7 +42,7 @@ import { registrarSecreto, sanear } from "../_shared/instagram/secretos.ts";
 import { autorizarMarketing, type Sesion } from "../_shared/instagram/supabase.ts";
 import { anonimizar, type MarcaIA } from "../_shared/instagram/validar-ia.ts";
 import { ErrorOpenAI, leerGuia, leerNombresCarta, leerPlato, leerVino, leerVinosMarca, pedirModelo, platoParaModelo, type Mensaje, type ParteMensaje } from "../instagram-ia/ia.ts";
-import { acumuladorClaude, type DependenciasIa, generarJson, mensajesDesdeOpenAI } from "../_shared/ia/cliente.ts";
+import { acumuladorClaude, type DependenciasIa, generarJson, convertirParaClaude } from "../_shared/ia/cliente.ts";
 import { claveAnthropic, envDeDeno, type LectorEnv, proveedorDeFuncion } from "../_shared/ia/config.ts";
 import type { EsquemaJson } from "../_shared/ia/esquema.ts";
 import { esEstilo, ESTILOS, type EstiloId } from "../_shared/rrss/estilos.ts";
@@ -334,17 +334,22 @@ export async function pedirIa(
   esquema: { name: string; strict: boolean; schema: unknown },
   maxTokens: number,
 ): Promise<{ variantes: unknown[]; datos: Record<string, unknown>; bruto: string; modelo: string }> {
+  const openai = async () => {
+    if (!ll.clave) throw new ErrorOpenAI("Falta OPENAI_API_KEY en los secretos de Supabase");
+    return { ...(await pedirModelo(ll.f, ll.clave, ll.modelo, mensajes, esquema, ll.uso, maxTokens)), modelo: ll.modelo };
+  };
   try {
+    // Imagen que Claude no admite (HEIC/HEIF en data URL…): por OpenAI. Las URL
+    // .heic/.heif y los 400 por imagen los manda a OpenAI el cliente común.
+    const convertidos = convertirParaClaude(mensajes);
+    if (!convertidos) return await openai();
     return await generarJson({
       funcion: FUNCION,
-      ...mensajesDesdeOpenAI(mensajes),
+      ...convertidos,
       esquema: esquema.schema as EsquemaJson,
       // Claude cuenta su razonamiento en max_tokens: más margen que en OpenAI.
       maxTokens: Math.max(maxTokens * 2, 4096),
-      openai: async () => {
-        if (!ll.clave) throw new ErrorOpenAI("Falta OPENAI_API_KEY en los secretos de Supabase");
-        return { ...(await pedirModelo(ll.f, ll.clave, ll.modelo, mensajes, esquema, ll.uso, maxTokens)), modelo: ll.modelo };
-      },
+      openai,
       desdeClaude: (r) => {
         const datos = (r.datos && typeof r.datos === "object" ? r.datos : {}) as Record<string, unknown> & { variantes?: unknown };
         return { variantes: Array.isArray(datos.variantes) ? datos.variantes : [], datos, bruto: r.texto, modelo: r.modelo };

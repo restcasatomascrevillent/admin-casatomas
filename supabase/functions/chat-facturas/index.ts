@@ -17,7 +17,7 @@ function esHojaDeCalculo(a: { nombre?: unknown; mime?: unknown }): boolean {
   const t = tipoDePresupuesto(typeof a?.mime === "string" ? a.mime : "", typeof a?.nombre === "string" ? a.nombre : "");
   return t === "excel" || t === "csv";
 }
-import { ejecutarConversacion, MAX_MENSAJES_HISTORIAL, type Traza, type TurnoHistorial } from "./bucle.ts";
+import { type EstadoUso, ejecutarConversacion, MAX_MENSAJES_HISTORIAL, type Traza, type TurnoHistorial } from "./bucle.ts";
 import { contextoDeAdjuntos, trazaParaPanel } from "./hilo.ts";
 import { clienteConAuditoria, conAuditoriaDePeticion, registrarHerramientaChat } from "../_shared/audit-client.ts";
 const createClient = clienteConAuditoria(createClientBase, "chat-facturas");
@@ -139,6 +139,11 @@ serve(conAuditoriaDePeticion("chat-facturas", createClientBase, async (req) => {
     // reintenta UNA vez con el de respaldo; su gasto va en otro acumulador.
     const usosChat: AcumuladorUso[] = [usoChat];
     const usoEmbed = new AcumuladorUso("chat-facturas", "text-embedding-3-small", "embedding");
+    const estadoUso: EstadoUso = {
+      usosChat,
+      usoEmbed,
+      nuevoAcumuladorChat: (m) => new AcumuladorUso("chat-facturas", m, "chat"),
+    };
     // Confirmación de parejas de una tarifa (hoja.ts, modelo fijo y rápido).
     const usoConfirmar = new AcumuladorUso("chat-facturas", MODELO_CONFIRMAR, "chat");
     // IA_PROVEEDOR_CHAT_FACTURAS=anthropic: lectura del presupuesto, columnas y confirmación
@@ -276,11 +281,7 @@ serve(conAuditoriaDePeticion("chat-facturas", createClientBase, async (req) => {
           const paso = crearPasoClaude("chat-facturas", { margenRazonamiento: 8000 });
           return paso ? { paso, acumulador: acumuladorClaude("chat-facturas", "chat") } : null;
         })(),
-        uso: {
-          usosChat,
-          usoEmbed,
-          nuevoAcumuladorChat: (m) => new AcumuladorUso("chat-facturas", m, "chat"),
-        },
+        uso: estadoUso,
         alEjecutarHerramienta: registrarHerramientaChat,
         traza,
         presupuesto: presupuestoAdjunto,
@@ -304,7 +305,8 @@ serve(conAuditoriaDePeticion("chat-facturas", createClientBase, async (req) => {
       }, 200);
     } catch (error) {
       console.error("[chat-facturas] Error:", error);
-      usosChat[usosChat.length - 1].marcarError();
+      // El acumulador que estaba en uso (tras volver de Claude a OpenAI no es el último de la lista).
+      (estadoUso.activo ?? usosChat[usosChat.length - 1]).marcarError();
       usoEmbed.marcarError();
       const msg = error instanceof Error ? error.message : "Error desconocido";
 

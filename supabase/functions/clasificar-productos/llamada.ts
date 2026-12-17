@@ -26,23 +26,6 @@ export interface EsquemaOpenAI {
   schema: unknown;
 }
 
-/**
- * `type: ["integer", "null"]` → `anyOf: [{ type: "integer" }, { type: "null" }]`
- * (la forma que seguro admiten las salidas estructuradas de Claude). No muta.
- */
-export function sinTiposEnLista(esquema: unknown): unknown {
-  if (Array.isArray(esquema)) return esquema.map(sinTiposEnLista);
-  if (!esquema || typeof esquema !== "object") return esquema;
-  const salida: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(esquema as Record<string, unknown>)) salida[k] = sinTiposEnLista(v);
-  if (Array.isArray(salida.type)) {
-    const tipos = salida.type as string[];
-    delete salida.type;
-    salida.anyOf = tipos.map((t) => ({ type: t }));
-  }
-  return salida;
-}
-
 export interface OpcionesLlamada {
   /** Modelo de OpenAI (ia_modelo_funcion o el de código). */
   modelo: string;
@@ -61,7 +44,8 @@ export function crearLlamarModelo(o: OpcionesLlamada) {
     generarJson<unknown>({
       funcion: FUNCION,
       ...separarSistema(mensajes),
-      esquema: sinTiposEnLista(esquema.schema) as EsquemaJson,
+      // El cliente común pasa `type: [X, "null"]` a anyOf (esquemaParaClaude).
+      esquema: esquema.schema as EsquemaJson,
       // La de siempre, sin cambios.
       openai: async () => {
         const res = await f("https://api.openai.com/v1/chat/completions", {

@@ -192,23 +192,6 @@ async function pedir(f: typeof fetch, clave: string, modelo: string, mensajes: M
   }
 }
 
-/**
- * `type: ["string", "null"]` → `anyOf` (la forma que seguro admiten las
- * salidas estructuradas de Claude). No muta el original.
- */
-export function sinTiposEnLista(esquema: unknown): unknown {
-  if (Array.isArray(esquema)) return esquema.map(sinTiposEnLista);
-  if (!esquema || typeof esquema !== "object") return esquema;
-  const salida: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(esquema as Record<string, unknown>)) salida[k] = sinTiposEnLista(v);
-  if (Array.isArray(salida.type)) {
-    const tipos = salida.type as string[];
-    delete salida.type;
-    salida.anyOf = tipos.map((t) => ({ type: t }));
-  }
-  return salida;
-}
-
 /** Lector de secretos para el cliente común: el `env` inyectado y, si no lo hay (producción), Deno. */
 export function lectorEnv(env: Record<string, string | undefined>, inyectado: boolean): LectorEnv {
   return (n) => env[n] ?? (inyectado ? undefined : envDeDeno(n));
@@ -233,7 +216,7 @@ export async function pedirPropuesta(
     return await generarJson({
       funcion: FUNCION,
       ...separarSistema(p.mensajes),
-      esquema: sinTiposEnLista(ESQUEMA.schema) as EsquemaJson,
+      esquema: ESQUEMA.schema as EsquemaJson, // anyOf para los nulos: esquemaParaClaude
       openai: async () => {
         if (!p.clave) throw new ErrorOpenAI("Falta OPENAI_API_KEY en los secretos de Supabase");
         return { ...(await pedir(p.f, p.clave, p.modelo, p.mensajes, p.uso)), modelo: p.modelo };

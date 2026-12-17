@@ -64,7 +64,7 @@
 import { claveOpenAI } from "../_shared/clave-openai.ts";
 import { motivoErrorOpenAI } from "../_shared/error-openai.ts";
 import { AcumuladorUso, registrarUso, type OpcionesRegistro, type OperacionIa } from "../_shared/registrar-uso-ia.ts";
-import { acumuladorClaude, type DependenciasIa, generarJson, mensajesDesdeOpenAI } from "../_shared/ia/cliente.ts";
+import { acumuladorClaude, type DependenciasIa, generarJson, convertirParaClaude } from "../_shared/ia/cliente.ts";
 import { claveAnthropic, proveedorDeFuncion } from "../_shared/ia/config.ts";
 import type { EsquemaJson } from "../_shared/ia/esquema.ts";
 import { json, jsonAuth, leerJson, opciones } from "../_shared/instagram/http.ts";
@@ -504,9 +504,13 @@ export async function pedirModelo(
 ): Promise<{ variantes: unknown[]; datos: Record<string, unknown>; bruto: string }> {
   const conOpenAI = () => pedirModeloOpenAI(f, clave, modelo, mensajes, esquema, uso, maxTokens);
   if (!claude) return conOpenAI();
+  // Imagen que Claude no admite (HEIC/HEIF en data URL…): por OpenAI. Las URL
+  // .heic/.heif y los 400 por imagen los manda a OpenAI el cliente común.
+  const convertidos = convertirParaClaude(mensajes);
+  if (!convertidos) return conOpenAI();
   return await generarJson({
     funcion: claude.funcion,
-    ...mensajesDesdeOpenAI(mensajes),
+    ...convertidos,
     esquema: esquema.schema as EsquemaJson,
     openai: conOpenAI,
     desdeClaude: (r) => {

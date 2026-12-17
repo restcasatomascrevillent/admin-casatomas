@@ -41,7 +41,21 @@
 //  queda con estado «error»):
 //    · stop_reason "refusal" (no se usan los respaldos del lado del servidor);
 //    · error 429 o 5xx cuando el SDK ya ha agotado sus reintentos;
+//    · error 400 por el esquema de la salida estructurada (gramática demasiado
+//      compleja, tipo no admitido…) o por una imagen que Claude no admite
+//      (revisión del 17/12/2026: antes solo lo hacía el OCR);
+//    · una imagen por URL .heic/.heif (Claude no las lee): ni se llama a Claude;
 //    · interruptor en anthropic pero sin clave de Anthropic.
+//
+//  Tiempos (revisión del 17/12/2026): el timeout del SDK es POR INTENTO y el
+//  SDK reintenta también los timeouts, así que el peor caso es timeout ×
+//  (reintentos + 1) y por cada continuación de búsqueda. `plazoMs`/`limite`
+//  acotan el total de la llamada: cada petición sale con el timeout que quepa
+//  en lo que queda, y sin margen se corta con Error. Funciones con sus propios
+//  topes: LIMITES_POR_FUNCION (OCR, Parker y vinos: sin reintentos). Con
+//  max_tokens alto (> UMBRAL_STREAMING) se pide en streaming
+//  (messages.stream().finalMessage()): el SDK desaconseja peticiones largas sin
+//  streaming; el tope de tiempo total lo pone una señal de aborto.
 //  En conversarConHerramientas, SOLO si falla la primera llamada: después ya
 //  se han ejecutado herramientas y repetir con OpenAI duplicaría sus efectos,
 //  así que se lanza Error.
@@ -240,6 +254,23 @@ export function mensajesDesdeOpenAI(mensajes: ReadonlyArray<MensajeOpenAI>): { s
   return { sistema: sistema.join("\n\n"), mensajes: resto };
 }
 
+/**
+ * mensajesDesdeOpenAI, o null (con aviso) si algo no se puede mandar a Claude
+ * (imagen HEIC/HEIF u otro formato en data URL, parte desconocida): quien
+ * llama usa entonces OpenAI para esa petición.
+ */
+export function convertirParaClaude(
+  mensajes: ReadonlyArray<MensajeOpenAI>,
+  avisar: (m: string) => void = (m) => console.warn(m),
+): { sistema: string; mensajes: MensajeIa[] } | null {
+  try {
+    return mensajesDesdeOpenAI(mensajes);
+  } catch (e) {
+    avisar(`[ia] ${(e as Error)?.message ?? e}; esta petición va por OpenAI`);
+    return null;
+  }
+}
+
 /** Separa los mensajes `system` de un historial estilo OpenAI con texto (fase 1; para partes, mensajesDesdeOpenAI). */
 export function separarSistema(
   mensajes: ReadonlyArray<{ role: string; content: string }>,
@@ -278,12 +309,50 @@ export interface DependenciasIa {
   /** fetch del SDK de Anthropic (tests). */
   fetch?: typeof fetch;
   registrar?: (uso: AcumuladorUso, opciones: OpcionesRegistro) => Promise<void>;
-  /** Reintentos del SDK ante 408/409/429/5xx (2 por defecto). */
+  /** Reintentos del SDK ante 408/409/429/5xx y timeouts (LIMITES_POR_FUNCION, o 2). */
   maxReintentos?: number;
-  /** Por defecto 60 s con Haiku y 120 s con Sonnet/Opus. */
+  /** Timeout de CADA intento (LIMITES_POR_FUNCION, o 60 s con Haiku y 120 s con Sonnet/Opus). */
   timeoutMs?: number;
+  /** Tope de tiempo de toda la llamada (todas sus peticiones), desde que empieza. */
+  plazoMs?: number;
+  /** Hora límite absoluta (Date.now()) para toda la llamada; se combina con plazoMs. */
+  limite?: number;
   avisar?: (mensaje: string) => void;
 }
+
+/** Topes de tiempo de Claude de una función (ver DependenciasIa). */
+export interface LimitesClaude {
+  timeoutMs: number;
+  maxReintentos: number;
+  plazoMs?: number;
+}
+
+/**
+ * Topes por función para que el peor caso quepa en los 150 s del worker
+ * (~140 s con margen). Lo que una llamada pase en `deps` manda.
+ *   · OCR: un solo intento largo (el modelo lee el documento entero; un
+ *     429/5xx vuelve a OpenAI, que espera como mucho 8 s por reintento).
+ *     procesar-factura/ia.ts reparte además un límite común entre las etapas.
+ *   · Parker y vinos: sin reintentos (cada función pone sus timeouts).
+ */
+export const LIMITES_POR_FUNCION: Readonly<Record<string, LimitesClaude>> = {
+  "procesar-factura": { timeoutMs: 110_000, maxReintentos: 0, plazoMs: 130_000 },
+  "ocr-trabajo": { timeoutMs: 110_000, maxReintentos: 0, plazoMs: 130_000 },
+  "importar-factura-historica": { timeoutMs: 110_000, maxReintentos: 0, plazoMs: 130_000 },
+  "buscar-puntuacion-parker": { timeoutMs: 90_000, maxReintentos: 0, plazoMs: 130_000 },
+  "extraer-vino-foto": { timeoutMs: 45_000, maxReintentos: 0, plazoMs: 45_000 },
+};
+
+/** Topes de la función: LIMITES_POR_FUNCION o, si no está, 60 s (Haiku) / 120 s y 2 reintentos. */
+export function limitesDeFuncion(funcion: string, modelo: string): LimitesClaude {
+  return LIMITES_POR_FUNCION[funcion.trim().toLowerCase()] ??
+    { timeoutMs: modelo === MODELO_HAIKU ? 60_000 : 120_000, maxReintentos: 2 };
+}
+
+/** Por encima de este max_tokens la petición va en streaming (finalMessage). */
+export const UMBRAL_STREAMING = 16_000;
+/** Por debajo de este margen ya no se lanza otra petición a Claude. */
+const MARGEN_MINIMO_MS = 3_000;
 
 export interface BusquedaWebIa {
   /** Tope de búsquedas en la petición (max_uses). */
@@ -342,6 +411,48 @@ interface ContextoClaude {
   esfuerzo: EsfuerzoIa;
   uso: AcumuladorUso;
   usoBusquedas: AcumuladorUso;
+  /** Timeout por intento. */
+  timeoutMs: number;
+  /** Hora límite de toda la llamada (Infinity si no hay). */
+  limite: number;
+}
+
+/** `e instanceof Anthropic[nombre]`, sin romper si el SDK (o un doble de pruebas) no trae esa clase. */
+export function esErrorDelSdk(e: unknown, nombre: string): boolean {
+  // deno-lint-ignore no-explicit-any
+  const clase = (Anthropic as any)?.[nombre];
+  return typeof clase === "function" && e instanceof clase;
+}
+
+/** Timeout del SDK o aborto por el plazo de la llamada. */
+export function esTimeoutDeClaude(e: unknown): boolean {
+  return esErrorDelSdk(e, "APIConnectionTimeoutError") || esErrorDelSdk(e, "APIUserAbortError") ||
+    (e as Error)?.name === "TimeoutError";
+}
+
+/** 400 de Claude por el esquema de la salida estructurada (o de una herramienta strict). */
+export function esErrorDeEsquema(status: number, mensaje: string): boolean {
+  return status === 400 && /schema|grammar|json_schema|output_config|format|complex/i.test(mensaje);
+}
+
+/** 400 de Claude por una imagen que no admite (formato, tamaño, URL que no se puede leer). */
+export function esErrorDeImagen(status: number, mensaje: string): boolean {
+  return status === 400 && /image|media[_ ]type|heic|heif|unsupported.*(file|format)|could not (process|fetch|download)/i.test(mensaje);
+}
+
+const EXTENSION_HEIC = /\.(heic|heif)(?:$|[?#])/i;
+
+/** ¿Algún mensaje lleva una imagen por URL .heic/.heif? (Claude no las admite). */
+export function hayImagenHeic(mensajes: ReadonlyArray<MensajeIa>): boolean {
+  for (const m of mensajes) {
+    if (!Array.isArray(m.content)) continue;
+    for (const b of m.content) {
+      if (b?.type !== "image") continue;
+      const src = b.source as { type?: string; url?: string };
+      if (src?.type === "url" && typeof src.url === "string" && EXTENSION_HEIC.test(src.url.trim())) return true;
+    }
+  }
+  return false;
 }
 
 export function generarJson<T>(p: PeticionIa<T> & { esquema?: EsquemaJson }): Promise<T> {
@@ -365,6 +476,11 @@ async function conClaude<T, R>(p: PeticionIa<T>, cuerpo: (ctx: ContextoClaude) =
   const clave = claveAnthropic(p.funcion, env);
   if (!clave) {
     avisar(`[ia] ${p.funcion}: ${variableProveedor(p.funcion)}=anthropic pero no hay ANTHROPIC_API_KEY; se usa OpenAI`);
+    return p.openai();
+  }
+
+  if (hayImagenHeic(p.mensajes ?? [])) {
+    avisar(`[ia] ${p.funcion}: imagen HEIC/HEIF por URL, que Claude no admite; se usa OpenAI`);
     return p.openai();
   }
 
@@ -395,14 +511,18 @@ async function ejecutarClaude<T, R>(
   const uso = p.registro?.acumulador ?? new AcumuladorUso(p.funcion, modelo, p.registro?.operacion ?? "chat", "anthropic");
   const usoBusquedas = p.registro?.acumuladorBusquedas ?? acumuladorBusquedasClaude(p.funcion);
   const t0 = Date.now();
+  const topes = limitesDeFuncion(p.funcion, modelo);
+  const timeoutMs = deps.timeoutMs ?? topes.timeoutMs;
+  const plazoMs = deps.plazoMs ?? topes.plazoMs;
+  const limite = Math.min(deps.limite ?? Infinity, plazoMs ? t0 + plazoMs : Infinity);
   try {
     const cliente = new Anthropic({
       apiKey: clave,
-      maxRetries: deps.maxReintentos ?? 2,
-      timeout: deps.timeoutMs ?? (modelo === MODELO_HAIKU ? 60_000 : 120_000),
+      maxRetries: deps.maxReintentos ?? topes.maxReintentos,
+      timeout: timeoutMs,
       ...(deps.fetch ? { fetch: deps.fetch } : {}),
     });
-    return await cuerpo({ cliente, modelo, esfuerzo, uso, usoBusquedas });
+    return await cuerpo({ cliente, modelo, esfuerzo, uso, usoBusquedas, timeoutMs, limite });
   } catch (e) {
     uso.marcarError();
     throw e;
@@ -420,17 +540,41 @@ async function ejecutarClaude<T, R>(
 
 const entero = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.round(v) : 0);
 
-/** Una llamada a messages.create: suma el consumo y traduce los errores. */
+/**
+ * Una llamada a Claude: suma el consumo y traduce los errores. Con max_tokens
+ * alto, en streaming (finalMessage). El timeout de la petición es el menor
+ * entre el del intento y lo que queda de plazo.
+ */
 async function pedir(ctx: ContextoClaude, params: Anthropic.MessageCreateParamsNonStreaming): Promise<Anthropic.Message> {
+  const queda = ctx.limite - Date.now();
+  if (queda < MARGEN_MINIMO_MS) {
+    throw new Error("Claude no respondió a tiempo: se agotó el plazo de la función antes de otra petición");
+  }
+  const timeout = Math.max(1, Math.min(ctx.timeoutMs, queda));
+  const enStreaming = params.max_tokens > UMBRAL_STREAMING;
   let res: Anthropic.Message;
   try {
-    res = await ctx.cliente.messages.create(params);
+    res = enStreaming
+      // En streaming el timeout del SDK solo cubre hasta las cabeceras: la señal acota el total.
+      ? await ctx.cliente.messages.stream(params, { timeout, signal: AbortSignal.timeout(timeout) }).finalMessage()
+      : await ctx.cliente.messages.create(params, { timeout });
   } catch (e) {
-    // La llamada se ha intentado: cuenta aunque no traiga usage.
+    // La llamada se ha intentado: cuenta aunque no traiga usage (y queda en ia_uso con estado «error»).
     ctx.uso.sumar(null);
     if (e instanceof Anthropic.APIError && typeof e.status === "number") {
-      if (e.status === 429 || e.status >= 500) throw new CambioAOpenAI(`respondió ${e.status} tras los reintentos`);
-      throw new Error(`Claude ${e.status}: ${e.message}`.slice(0, 400));
+      const status: number = e.status;
+      const mensaje: string = e.message;
+      if (status === 429 || status >= 500) throw new CambioAOpenAI(`respondió ${status} tras los reintentos`);
+      const conEsquema = !!params.output_config?.format ||
+        ((params.tools ?? []) as ReadonlyArray<{ strict?: boolean }>).some((t) => t.strict === true);
+      if (conEsquema && esErrorDeEsquema(status, mensaje)) {
+        throw new CambioAOpenAI(`no admite el esquema (${mensaje.slice(0, 200)})`);
+      }
+      if (esErrorDeImagen(status, mensaje)) throw new CambioAOpenAI(`no admite la imagen (${mensaje.slice(0, 200)})`);
+      throw new Error(`Claude ${status}: ${mensaje}`.slice(0, 400));
+    }
+    if (esTimeoutDeClaude(e)) {
+      throw new Error(`Claude no respondió a tiempo (timeout de ${Math.round(timeout / 1000)} s)`);
     }
     throw new Error(`Claude no respondió: ${(e as Error)?.message ?? e}`.slice(0, 400));
   }

@@ -20,7 +20,8 @@
 //  Contenido: el `content` de Chat Completions (texto, image_url, file con PDF)
 //  pasa a bloques de Claude con mensajesDesdeOpenAI. Si Claude no admite algo
 //  (HEIC/HEIF u otro formato de imagen), esa llamada va por OpenAI.
-//  Esquema: el json_schema de OpenAI, con `type: [X, "null"]` pasado a anyOf.
+//  Esquema: el json_schema de OpenAI; el cliente común (esquemaParaClaude)
+//  pasa `type: [X, "null"]` a anyOf.
 //  Consumo: en los acumuladores que pasa index.ts (acumuladorClaude), que los
 //  registra en su finally junto a los de OpenAI.
 // ============================================================================
@@ -51,27 +52,6 @@ export function envConfirmar(env: LectorEnv = envDeDeno): LectorEnv {
   };
 }
 
-/**
- * `type: ["string", "null"]` → `anyOf: [{ type: "string" }, { type: "null" }]`
- * (con el `enum` sin null dentro de la rama no nula). No muta.
- */
-export function sinTiposEnLista(esquema: unknown): unknown {
-  if (Array.isArray(esquema)) return esquema.map(sinTiposEnLista);
-  if (!esquema || typeof esquema !== "object") return esquema;
-  const salida: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(esquema as Record<string, unknown>)) salida[k] = sinTiposEnLista(v);
-  if (Array.isArray(salida.type)) {
-    const tipos = salida.type as string[];
-    const valores = Array.isArray(salida.enum) ? (salida.enum as unknown[]) : null;
-    delete salida.type;
-    delete salida.enum;
-    salida.anyOf = tipos.map((t) =>
-      t !== "null" && valores ? { type: t, enum: valores.filter((x) => x !== null) } : { type: t }
-    );
-  }
-  return salida;
-}
-
 export interface OpcionesVia {
   /** Acumulador de Claude (acumuladorClaude); lo registra index.ts. */
   acumulador: AcumuladorUso;
@@ -96,7 +76,7 @@ export function crearViaJsonClaude(o: OpcionesVia): ViaJsonIa | undefined {
       funcion: FUNCION,
       sistema: p.sistema,
       mensajes: convertido.mensajes,
-      esquema: sinTiposEnLista(p.esquema) as EsquemaJson,
+      esquema: p.esquema as EsquemaJson, // anyOf para los nulos: esquemaParaClaude, en el cliente común
       ...(p.maxTokens ? { maxTokens: p.maxTokens } : {}),
       openai: p.openai,
       desdeClaude: (r) => p.desdeClaude(r.datos),

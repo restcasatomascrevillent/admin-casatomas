@@ -53,7 +53,7 @@ import {
   TOOLS,
 } from "./herramientas.ts";
 import { bloqueRappel, esConsultaDePrecio, preciosDeResultado, type BloqueRappel } from "./rappel.ts";
-import type { PasoChatIa } from "../_shared/ia/pasoChatClaude.ts";
+import { type PasoChatIa, usageDeError } from "../_shared/ia/pasoChatClaude.ts";
 import { apuntarConsulta, consultaRepetida, esPreguntaDePrecio, notaSinProveedor, nuevoConsultado, productoARescatar, proveedorNombrado, type Consultado } from "./rescate.ts";
 
 const OPENAI = "https://api.openai.com/v1";
@@ -113,6 +113,12 @@ export interface EstadoUso {
   usosChat: AcumuladorUso[];
   usoEmbed: AcumuladorUso;
   nuevoAcumuladorChat: (modelo: string) => AcumuladorUso;
+  /**
+   * Acumulador de chat que está en uso (lo mantiene el bucle). Es el que hay
+   * que marcar en error si la petición acaba lanzando: tras volver de Claude a
+   * OpenAI ya no es el último de `usosChat` (revisión del 17/12/2026).
+   */
+  activo?: AcumuladorUso;
 }
 
 export interface OpcionesBucle {
@@ -941,11 +947,13 @@ export async function ejecutarConversacion(o: OpcionesBucle): Promise<ResultadoB
   let herramientasUsadas = 0;
   let rescatada = false;
   let ia = o.ia ?? null;
+  const usoOpenAI = ctx.usoChat;
   if (ia) {
     ctx.usoChat = ia.acumulador;
     o.uso.usosChat.push(ia.acumulador);
     modelo = ia.paso.modelo;
   }
+  o.uso.activo = ctx.usoChat;
 
   for (let paso = 0; paso < MAX_PASOS; paso++) {
     // Se retiran las herramientas en el ultimo paso —o si ya no queda tiempo
@@ -968,14 +976,17 @@ export async function ejecutarConversacion(o: OpcionesBucle): Promise<ResultadoB
           timeoutMs: msRestantes(ctx),
         });
       } catch (e) {
-        ctx.usoChat.sumar(undefined);
-        o.traza?.llamadas.push({ modelo, usage: null, ms: Date.now() - t0 });
+        // Un refusal trae el usage de la respuesta (facturada): se suma; si no, cuenta la llamada.
+        const usageFallo = usageDeError(e) as unknown as UsageBruto | null;
+        ctx.usoChat.sumar(usageFallo ?? undefined);
+        o.traza?.llamadas.push({ modelo, usage: usageFallo, ms: Date.now() - t0 });
         if (paso === 0 && (e as { repetirConOpenAI?: boolean })?.repetirConOpenAI) {
           console.warn(`[chat-facturas] ${(e as Error).message}; se repite con OpenAI (${o.modelo})`);
           ctx.usoChat.marcarError();
           ia = null;
           modelo = o.modelo;
-          ctx.usoChat = o.uso.usosChat[0];
+          ctx.usoChat = usoOpenAI;
+          o.uso.activo = ctx.usoChat;
           paso--;
           continue;
         }
@@ -1009,6 +1020,7 @@ export async function ejecutarConversacion(o: OpcionesBucle): Promise<ResultadoB
         modelo = o.respaldo;
         ctx.usoChat = o.uso.nuevoAcumuladorChat(modelo);
         o.uso.usosChat.push(ctx.usoChat);
+        o.uso.activo = ctx.usoChat;
         paso--;
         continue;
       }

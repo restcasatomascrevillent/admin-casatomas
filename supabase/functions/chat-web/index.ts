@@ -1,7 +1,8 @@
 // deno-lint-ignore-file no-explicit-any
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { claveOpenAI } from "../_shared/clave-openai.ts";
-import { crearPasoClaude, type PasoChatIa } from "../_shared/ia/pasoChatClaude.ts";
+import { crearPasoClaude, type PasoChatIa, usageDeError } from "../_shared/ia/pasoChatClaude.ts";
+import { decidirPaso, PLAZO_CLAUDE_MS, sumarUsageClaude, timeoutDelPaso, trasErrorClaude } from "./pasoClaude.ts";
 import { createClient as createClientBase } from "https://esm.sh/@supabase/supabase-js@2";
 import { firmarSessionToken, verificarSessionToken } from "./session-token.ts";
 import {
@@ -1550,6 +1551,8 @@ serve(conAuditoriaDePeticion("chat-web", createClientBase, async (req) => {
       // ── Loop de function-calling ──
       let respuesta: string | null = null;
       const cacheTablas: CacheTablas = new Map();
+      // Plazo de los pasos de Claude (pasoClaude.ts): el finally tiene que llegar a cerrar el uso.
+      const limiteClaude = Date.now() + PLAZO_CLAUDE_MS;
       try {
         for (let paso = 0; paso < MAX_PASOS_TOOLS; paso++) {
           const ultimoPaso = paso === MAX_PASOS_TOOLS - 1;
@@ -1557,10 +1560,20 @@ serve(conAuditoriaDePeticion("chat-web", createClientBase, async (req) => {
             uso.llamadas++;
             let r: Awaited<ReturnType<PasoChatIa>>;
             try {
-              r = await pasoClaude({ mensajes: messages, herramientas: TOOLS, sinHerramientas: ultimoPaso, maxTokensTexto: maxOutputTokens });
+              r = await pasoClaude({
+                mensajes: messages,
+                herramientas: TOOLS,
+                sinHerramientas: ultimoPaso,
+                maxTokensTexto: maxOutputTokens,
+                // Un solo intento de 25 s como mucho, dentro del plazo global.
+                timeoutMs: timeoutDelPaso(limiteClaude),
+              });
             } catch (e) {
-              // Primer paso (aún sin herramientas ejecutadas) con 429/5xx o refusal: se repite con OpenAI.
-              if (paso === 0 && (e as { repetirConOpenAI?: boolean })?.repetirConOpenAI) {
+              // Un refusal trae el usage de la respuesta (facturada).
+              sumarUsageClaude(uso, usageDeError(e));
+              // Solo un 429/5xx del primer paso (sin herramientas ejecutadas) se repite con OpenAI;
+              // un refusal no (saltaría la negativa): mensaje genérico.
+              if (trasErrorClaude(e, paso) === "openai") {
                 console.warn("[chat-web] Claude no salió; se repite con OpenAI:", (e as Error)?.message);
                 pasoClaude = null;
                 modelo = modeloOpenAI;
@@ -1570,14 +1583,13 @@ serve(conAuditoriaDePeticion("chat-web", createClientBase, async (req) => {
               throw e;
             }
             // usage de Anthropic: input_tokens va SIN la caché (leída y escrita aparte).
-            uso.prompt += r.usage.input_tokens + r.usage.cache_read_input_tokens + r.usage.cache_creation_input_tokens;
-            uso.cached += r.usage.cache_read_input_tokens;
-            uso.cacheWrite += r.usage.cache_creation_input_tokens;
-            uso.completion += r.usage.output_tokens;
+            sumarUsageClaude(uso, r.usage);
             const msgClaude = r.msg;
             messages.push(msgClaude);
-            if (msgClaude.tool_calls?.length && !ultimoPaso) {
-              for (const tc of msgClaude.tool_calls) {
+            const decision = decidirPaso(r, ultimoPaso);
+            if (decision.tipo === "generico") throw new Error(decision.motivo);
+            if (decision.tipo === "herramientas") {
+              for (const tc of msgClaude.tool_calls ?? []) {
                 let args = {};
                 try {
                   args = JSON.parse(tc.function.arguments || "{}");
@@ -1589,7 +1601,7 @@ serve(conAuditoriaDePeticion("chat-web", createClientBase, async (req) => {
               }
               continue;
             }
-            respuesta = typeof msgClaude.content === "string" && msgClaude.content.trim() ? msgClaude.content : null;
+            respuesta = decision.texto;
             break;
           }
           const res = await fetch(`${OPENAI}/chat/completions`, {

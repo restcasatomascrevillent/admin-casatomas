@@ -23,7 +23,7 @@ import { motivoErrorOpenAI } from "../_shared/error-openai.ts";
 import type { AcumuladorUso } from "../_shared/registrar-uso-ia.ts";
 import { sanear } from "../_shared/instagram/secretos.ts";
 import { anonimizar, type MarcaIA, type Rotulos } from "../_shared/instagram/validar-ia.ts";
-import { generarJson, mensajesDesdeOpenAI, type MensajeOpenAI } from "../_shared/ia/cliente.ts";
+import { generarJson, convertirParaClaude, type MensajeOpenAI } from "../_shared/ia/cliente.ts";
 import type { EsquemaJson } from "../_shared/ia/esquema.ts";
 import type { OpcionesClaude } from "./ia.ts";
 
@@ -187,10 +187,14 @@ export async function describirFoto(
   ];
   const conOpenAI = () => describirFotoOpenAI(f, clave, modelo, mensajes, uso, openai);
   if (!claude) return conOpenAI();
+  // Una imagen que Claude no admite (HEIC/HEIF en data URL…): esta foto, por OpenAI.
+  // Las URL .heic/.heif y los 400 por imagen los manda a OpenAI el cliente común.
+  const convertidos = convertirParaClaude(mensajes);
+  if (!convertidos) return conOpenAI();
   try {
     return await generarJson({
       funcion: claude.funcion,
-      ...mensajesDesdeOpenAI(mensajes),
+      ...convertidos,
       esquema: ESQUEMA_DESCRIPCION.schema as EsquemaJson,
       openai: conOpenAI,
       desdeClaude: (r) => {

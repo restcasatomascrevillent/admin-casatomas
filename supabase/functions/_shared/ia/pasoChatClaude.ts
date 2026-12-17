@@ -32,8 +32,21 @@
 //  (los modelos 5.5 piensan siempre y el razonamiento cuenta en max_tokens).
 //
 //  Errores: 429/5xx (tras los reintentos del SDK) y refusal se marcan con
-//  `repetirConOpenAI`: el bucle, SOLO en el primer paso (aún no se ha ejecutado
-//  ninguna herramienta), repite con OpenAI. El resto, Error «Claude …».
+//  `repetirConOpenAI` (y `motivo` "servicio" o "refusal"): el bucle, SOLO en
+//  el primer paso (aún no se ha ejecutado ninguna herramienta), puede repetir
+//  con OpenAI. chat-web NO repite un refusal (saltaría la negativa): contesta
+//  su mensaje genérico. El refusal lleva el `usage` de la respuesta (Claude la
+//  ha facturado): quien lo captura lo suma. El resto, Error «Claude …».
+//
+//  Tiempos (revisión del 17/12/2026): el timeout del SDK es por intento y el
+//  SDK reintenta también los timeouts; con `timeoutMs` (lo que queda del plazo
+//  del bucle) la petición sale SIN reintentos, para que una ronda no pueda
+//  pasar del plazo. Un timeout acaba en Error «Claude no respondió a tiempo».
+//
+//  `cortada`: stop_reason max_tokens. "herramienta" si había tool_use (se
+//  quita: no se ejecuta una herramienta a medias), "texto" si solo había
+//  texto. chat-web no da por buena una respuesta cortada a media herramienta
+//  (sería un preámbulo, «Voy a mirar la carta…»).
 // ============================================================================
 
 import Anthropic from "npm:@anthropic-ai/sdk@1.20.0";
@@ -83,6 +96,8 @@ export interface ResultadoPaso {
   msg: MensajeAsistenteIa;
   usage: UsageClaude;
   modelo: string;
+  /** stop_reason max_tokens: "herramienta" si se quitó un tool_use a medias, "texto" si no; null si no se cortó. */
+  cortada: "herramienta" | "texto" | null;
 }
 
 export type PasoChatIa = ((p: PeticionPaso) => Promise<ResultadoPaso>) & { readonly modelo: string };
@@ -90,6 +105,36 @@ export type PasoChatIa = ((p: PeticionPaso) => Promise<ResultadoPaso>) & { reado
 /** Error de Claude que permite repetir con OpenAI (si aún no se ha ejecutado ninguna herramienta). */
 export class ErrorClaudeRepetible extends Error {
   readonly repetirConOpenAI = true;
+  constructor(
+    mensaje: string,
+    /** "refusal": Claude rechazó la petición; "servicio": 429/5xx. */
+    readonly motivo: "refusal" | "servicio" = "servicio",
+    /** Consumo de la respuesta que falló (refusal), para sumarlo. */
+    readonly usage: UsageClaude | null = null,
+    readonly modelo: string | null = null,
+  ) {
+    super(mensaje);
+  }
+}
+
+/** Usage de un error de Claude (refusal), o null. */
+export function usageDeError(e: unknown): UsageClaude | null {
+  return e instanceof ErrorClaudeRepetible ? e.usage : null;
+}
+
+function esClaseDelSdk(e: unknown, nombre: string): boolean {
+  // deno-lint-ignore no-explicit-any
+  const clase = (Anthropic as any)?.[nombre];
+  return typeof clase === "function" && e instanceof clase;
+}
+
+function usageDe(u: Json): UsageClaude {
+  return {
+    input_tokens: ent(u?.input_tokens),
+    output_tokens: ent(u?.output_tokens),
+    cache_read_input_tokens: ent(u?.cache_read_input_tokens),
+    cache_creation_input_tokens: ent(u?.cache_creation_input_tokens),
+  };
 }
 
 export interface OpcionesPasoClaude {
@@ -239,39 +284,42 @@ export function crearPasoClaude(funcion: string, o: OpcionesPasoClaude = {}): Pa
         // Caché automática del historial, que crece entre rondas.
         cache_control: { type: "ephemeral" },
         ...(tools.length > 0 ? { tools, tool_choice: { type: p.sinHerramientas ? "none" as const : "auto" as const } } : {}),
-      }, p.timeoutMs ? { timeout: p.timeoutMs } : undefined);
+      // Con plazo, un solo intento: los reintentos (también de timeouts) lo multiplicarían.
+      }, p.timeoutMs ? { timeout: Math.max(1, p.timeoutMs), maxRetries: 0 } : undefined);
     } catch (e) {
       if (e instanceof Anthropic.APIError && typeof e.status === "number") {
-        if (e.status === 429 || e.status >= 500) throw new ErrorClaudeRepetible(`Claude ${e.status}: ${e.message}`.slice(0, 400));
-        throw new Error(`Claude ${e.status}: ${e.message}`.slice(0, 400));
+        const status: number = e.status;
+        const texto = `Claude ${status}: ${e.message}`.slice(0, 400);
+        if (status === 429 || status >= 500) throw new ErrorClaudeRepetible(texto, "servicio");
+        throw new Error(texto);
+      }
+      if (esClaseDelSdk(e, "APIConnectionTimeoutError") || esClaseDelSdk(e, "APIUserAbortError")) {
+        throw new Error(`Claude no respondió a tiempo (timeout${p.timeoutMs ? ` de ${Math.round(p.timeoutMs / 1000)} s` : ""})`);
       }
       throw new Error(`Claude no respondió: ${(e as Error)?.message ?? e}`.slice(0, 400));
     }
     if (res.stop_reason === "refusal") {
       const cat = (res as Json).stop_details?.category;
-      throw new ErrorClaudeRepetible(`Claude rechazó la petición (refusal${cat ? `: ${cat}` : ""})`);
+      throw new ErrorClaudeRepetible(
+        `Claude rechazó la petición (refusal${cat ? `: ${cat}` : ""})`,
+        "refusal",
+        usageDe(res.usage),
+        res.model || modelo,
+      );
     }
     const msg = mensajeDesdeClaude(res.content);
     // max_tokens: como OpenAI con su tope, vale el texto que haya; sin texto ni herramientas, error.
     if (res.stop_reason === "max_tokens" && !msg.content && !msg.tool_calls?.length) {
       throw new Error("Claude cortó la respuesta por el tope de tokens (max_tokens) sin texto");
     }
+    let cortada: ResultadoPaso["cortada"] = null;
     if (res.stop_reason === "max_tokens") {
+      cortada = msg.tool_calls?.length ? "herramienta" : "texto";
       // Una herramienta a medias no se ejecuta; y sin su tool_use en el historial (se rehace con el texto).
       delete msg.tool_calls;
       delete msg._claude;
     }
-    const u = (res.usage ?? {}) as Json;
-    return {
-      msg,
-      modelo: res.model || modelo,
-      usage: {
-        input_tokens: ent(u.input_tokens),
-        output_tokens: ent(u.output_tokens),
-        cache_read_input_tokens: ent(u.cache_read_input_tokens),
-        cache_creation_input_tokens: ent(u.cache_creation_input_tokens),
-      },
-    };
+    return { msg, modelo: res.model || modelo, usage: usageDe(res.usage ?? {}), cortada };
   };
   return Object.assign(paso, { modelo });
 }

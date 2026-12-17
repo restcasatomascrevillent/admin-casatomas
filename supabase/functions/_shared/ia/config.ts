@@ -30,7 +30,8 @@
 //    IA_ESFUERZO_<FUNCION> = low | medium | high
 //
 //  Sin secreto, o con un valor que no esté en la lista, manda la tabla de
-//  MODELO_POR_FUNCION (lo no listado, Haiku) y el esfuerzo por defecto del
+//  MODELO_POR_FUNCION (lo no listado, Haiku) y el esfuerzo de
+//  ESFUERZO_POR_FUNCION (chat-web: "low") o, si no está, el por defecto del
 //  modelo: Haiku "low", Sonnet y Opus "medium".
 //
 //  Sin imports ni Deno al cargarse: `env` se inyecta (tests).
@@ -139,14 +140,29 @@ export function modeloDeFuncion(funcion: string, env: LectorEnv = envDeDeno): Mo
   return MODELO_POR_FUNCION[funcion.trim().toLowerCase()] ?? MODELO_HAIKU;
 }
 
+/**
+ * Esfuerzo por defecto de algunas funciones, por encima del del modelo (el
+ * secreto IA_ESFUERZO_<FUNCION> sigue mandando). chat-web: "low", porque con
+ * max_tokens de 300 + 2.000 de margen el razonamiento en "medium" podía agotar
+ * el tope antes de redactar (revisión del 17/12/2026).
+ */
+export const ESFUERZO_POR_FUNCION: Readonly<Record<string, EsfuerzoIa>> = {
+  "chat-web": "low",
+};
+
 /** Esfuerzo por defecto de cada modelo. */
 export function esfuerzoPorDefecto(modelo: string): EsfuerzoIa {
   return modelo === MODELO_HAIKU ? "low" : "medium";
 }
 
-/** `output_config.effort` de la función: secreto IA_ESFUERZO_<FUNCION> si es válido; si no, el del modelo. */
+/**
+ * `output_config.effort` de la función: secreto IA_ESFUERZO_<FUNCION> si es
+ * válido; si no, el de ESFUERZO_POR_FUNCION; si no, el del modelo.
+ */
 export function esfuerzoDeFuncion(funcion: string, env: LectorEnv = envDeDeno, modelo?: string): EsfuerzoIa {
   const valor = (env(variableEsfuerzo(funcion)) ?? "").trim().toLowerCase();
   if ((ESFUERZOS as readonly string[]).includes(valor)) return valor as EsfuerzoIa;
+  const propio = ESFUERZO_POR_FUNCION[funcion.trim().toLowerCase()];
+  if (propio) return propio;
   return esfuerzoPorDefecto(modelo ?? modeloDeFuncion(funcion, env));
 }

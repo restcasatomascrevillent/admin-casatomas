@@ -6,7 +6,9 @@
 //  `output_config.format = { type: "json_schema", schema }`, y la API exige:
 //    · `additionalProperties: false` en TODOS los objetos;
 //    · sin restricciones numéricas (minimum, maximum, multipleOf), de longitud
-//      (minLength, maxLength) ni de arrays complejas (maxItems, uniqueItems…).
+//      (minLength, maxLength) ni de arrays complejas (maxItems, uniqueItems…);
+//    · los tipos con null en lista (`["string", "null"]`, la forma de OpenAI)
+//      se pasan a `anyOf` (17/12/2026: antes lo hacía cada función por su cuenta).
 //  `esquemaParaClaude` lo garantiza aunque el esquema de origen las traiga.
 //  Sin imports: lo usan prompts.ts y otros módulos que corren en vitest.
 // ============================================================================
@@ -49,9 +51,52 @@ function esObjeto(e: EsquemaJson): boolean {
 }
 
 /**
+ * `type: ["string", "null"]` → `anyOf: [{ type: "string" }, { type: "null" }]`
+ * (la forma que seguro admiten las salidas estructuradas de Claude). Si hay
+ * `enum`, va dentro de cada rama no nula sin el null; el resto de claves de
+ * la rama (properties, items, required, additionalProperties…) van a la rama
+ * de su tipo («object» o «array»), y las genéricas (description, title…) se
+ * quedan arriba. Un `type` de un solo elemento se deja como texto. Sobre una
+ * copia ya visitada (muta `salida`).
+ */
+const CLAVES_DE_OBJETO = new Set(["properties", "required", "additionalProperties", "patternProperties"]);
+const CLAVES_DE_LISTA = new Set(["items", "prefixItems", "minItems", "contains"]);
+
+function tiposALista(salida: EsquemaJson): void {
+  if (!Array.isArray(salida.type)) return;
+  const tipos = (salida.type as unknown[]).filter((t): t is string => typeof t === "string");
+  if (tipos.length <= 1) {
+    if (tipos.length === 1) salida.type = tipos[0];
+    return;
+  }
+  const valores = Array.isArray(salida.enum) ? (salida.enum as unknown[]) : null;
+  const deObjeto: EsquemaJson = {};
+  const deLista: EsquemaJson = {};
+  for (const k of Object.keys(salida)) {
+    if (CLAVES_DE_OBJETO.has(k)) {
+      deObjeto[k] = salida[k];
+      delete salida[k];
+    } else if (CLAVES_DE_LISTA.has(k)) {
+      deLista[k] = salida[k];
+      delete salida[k];
+    }
+  }
+  delete salida.type;
+  delete salida.enum;
+  salida.anyOf = tipos.map((t) => {
+    const rama: EsquemaJson = { type: t };
+    if (t === "object") Object.assign(rama, deObjeto);
+    if (t === "array") Object.assign(rama, deLista);
+    if (t !== "null" && valores) rama.enum = valores.filter((x) => x !== null);
+    return rama;
+  });
+}
+
+/**
  * Copia profunda del esquema lista para Claude: objetos cerrados con
- * `additionalProperties: false` y sin las restricciones que la API no admite
- * (`minItems` solo se conserva si es 0 o 1). No muta el original.
+ * `additionalProperties: false`, sin las restricciones que la API no admite
+ * (`minItems` solo se conserva si es 0 o 1) y con `type: [X, "null"]` pasado a
+ * `anyOf` (ver tiposALista). No muta el original.
  */
 export function esquemaParaClaude(esquema: EsquemaJson): EsquemaJson {
   const visitar = (v: unknown): unknown => {
@@ -72,6 +117,7 @@ export function esquemaParaClaude(esquema: EsquemaJson): EsquemaJson {
       salida.additionalProperties = false;
       if (salida.properties && !Array.isArray(salida.required)) salida.required = Object.keys(salida.properties as EsquemaJson);
     }
+    tiposALista(salida);
     return salida;
   };
   return visitar(esquema) as EsquemaJson;

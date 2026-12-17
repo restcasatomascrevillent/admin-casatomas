@@ -70,6 +70,7 @@ const OPENAI_RESPONSES_URL = "https://api.openai.com/v1/responses";
 const MODELO = (Deno.env.get("PARKER_BUSQUEDA_MODELO") ?? "").trim() || "gpt-4.1";
 const BUSQUEDA_MS = 45_000;
 const BUSQUEDA_CLAUDE_MS = 90_000;
+const PLAZO_CLAUDE_MS = 130_000;
 const BUSQUEDAS_CLAUDE = 5;
 const PAGINA_MS = 8_000;
 const PAGINA_MAX_BYTES = 1_500_000;
@@ -425,7 +426,8 @@ serve(conAuditoriaDePeticion(FUNCION, createClientBase, async (req) => {
         hosts: hostsDeFuentes(r.fuentes),
       }),
       registro: { acumulador: usoClaude, acumuladorBusquedas: usoBusquedasClaude },
-      deps: { timeoutMs: BUSQUEDA_CLAUDE_MS },
+      // Sin reintentos y con plazo total (continuaciones de búsqueda incluidas): cabe en los 150 s del worker.
+      deps: { timeoutMs: BUSQUEDA_CLAUDE_MS, maxReintentos: 0, plazoMs: PLAZO_CLAUDE_MS },
     });
     if ("respuesta" in busqueda) return busqueda.respuesta;
     const { raw, hosts } = busqueda;

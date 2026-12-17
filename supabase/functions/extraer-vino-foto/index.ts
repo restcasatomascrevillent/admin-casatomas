@@ -34,8 +34,9 @@
 //   ANTHROPIC_API_KEY_VINOS o ANTHROPIC_API_KEY), con los mismos prompts. La
 //   búsqueda usa la herramienta web_search de Claude (máx. 5 búsquedas, 60 s):
 //   sin salida estructurada, el JSON sale del texto. Las ofertas se filtran
-//   por los sitios consultados igual que con OpenAI (hosts de r.fuentes:
-//   resultados de búsqueda y citas), además de por precio y formato. Sin
+//   por los sitios consultados (hosts de r.fuentes: resultados de búsqueda y
+//   citas), además de por precio y formato; sin fuentes se descartan todas.
+//   Sin reintentos: lectura 45 s, búsqueda 60 s y precio 20 s como mucho. Sin
 //   interruptor, todo sigue igual con OpenAI.
 //
 // - Parker (08/11/2026): además devuelve bodega, cuvee, la añada SOLO si se lee
@@ -87,6 +88,10 @@ const MODELO_BUSQUEDA = (Deno.env.get("VINO_BUSQUEDA_MODELO") ?? "").trim() || "
 const BUSQUEDA_MS = 20_000;
 // Claude (interruptor en anthropic): Opus con búsqueda tarda más que gpt-4.1-mini.
 const BUSQUEDA_CLAUDE_MS = 60_000;
+// Peor caso de las tres llamadas a Claude, en serie y sin reintentos (revisión
+// del 17/12/2026): lectura 45 s (LIMITES_POR_FUNCION) + búsqueda 60 s + precio
+// 20 s = 125 s, dentro de los 150 s del worker.
+const PRECIO_CLAUDE_MS = 20_000;
 const BUSQUEDAS_CLAUDE = 5;
 // ia_uso solo guarda tokens; la tarifa por llamada de búsqueda (~0,01 $) se
 // registra como un "modelo" aparte con 1.000 tokens ficticios por llamada y
@@ -475,6 +480,8 @@ async function sugerirPrecio(
       openai: () => llamarOpenAI({ temperature: 0.2, max_tokens: 150, response_format: SCHEMA_PRECIO, messages: mensajes }, uso, 20000),
       desdeClaude: (r) => objetoONull(r.datos),
       registro: { acumulador: usoClaude },
+      // Como la de OpenAI (20 s), sin reintentos.
+      deps: { timeoutMs: PRECIO_CLAUDE_MS, maxReintentos: 0, plazoMs: PRECIO_CLAUDE_MS },
     });
     if (!raw) return nada;
     const p = typeof raw.precio_sugerido === "number" && Number.isFinite(raw.precio_sugerido) ? raw.precio_sugerido : null;
@@ -637,7 +644,12 @@ function leerRespuestaBusqueda(data: Record<string, unknown>): { json: Record<st
   return { json, hosts, llamadas };
 }
 
-function limpiarFicha(raw: Record<string, unknown>, hosts: Set<string>): FichaMercado {
+/**
+ * `exigirFuentes` (ruta Claude): sin sitios consultados no se acepta ninguna
+ * oferta (el precio no estaría respaldado por una búsqueda real). Con OpenAI,
+ * como siempre: sin fuentes no se filtra.
+ */
+function limpiarFicha(raw: Record<string, unknown>, hosts: Set<string>, exigirFuentes = false): FichaMercado {
   const ofertas: FuentePrecio[] = [];
   const vistas = new Set<string>();
   for (const o of Array.isArray(raw.ofertas) ? (raw.ofertas as Array<Record<string, unknown>>) : []) {
@@ -646,8 +658,8 @@ function limpiarFicha(raw: Record<string, unknown>, hosts: Set<string>): FichaMe
     let precio = typeof o?.precio === "number" && Number.isFinite(o.precio) ? o.precio : NaN;
     const formato = typeof o?.formato_cl === "number" && o.formato_cl > 0 ? o.formato_cl : 75;
     if (!host || !(precio > 0)) continue;
-    // Si hay fuentes, la URL tiene que ser de un sitio realmente consultado.
-    if (hosts.size && !hosts.has(host)) continue;
+    // Si hay fuentes (o se exigen), la URL tiene que ser de un sitio realmente consultado.
+    if ((hosts.size || exigirFuentes) && !hosts.has(host)) continue;
     if (vistas.has(url)) continue;
     precio = (precio * 75) / formato; // a botella de 75 cl
     if (precio < 2 || precio > 3000) continue;
@@ -689,13 +701,14 @@ async function buscarFichaMercado(
       mensajes: [{ role: "user", content: sinFormato }],
       busquedaWeb: { maxUsos: BUSQUEDAS_CLAUDE, pais: "ES" },
       openai: () => buscarFichaMercadoOpenAI(ficha, sinFormato, ejemplos, uso, usoLlamadas),
-      // Como en OpenAI: solo ofertas de sitios realmente consultados (si no hay fuentes, no se filtra).
+      // Solo ofertas de sitios realmente consultados; sin fuentes, ninguna (revisión del 17/12/2026).
       desdeClaude: (r) => {
         const raw = objetoONull(r.datos);
-        return raw ? limpiarFicha(raw, hostsDeFuentes(r.fuentes)) : null;
+        return raw ? limpiarFicha(raw, hostsDeFuentes(r.fuentes), true) : null;
       },
       registro: { acumulador: claude.uso, acumuladorBusquedas: claude.busquedas },
-      deps: { timeoutMs: BUSQUEDA_CLAUDE_MS, maxReintentos: 0 },
+      // Plazo total (continuaciones de búsqueda incluidas), sin reintentos.
+      deps: { timeoutMs: BUSQUEDA_CLAUDE_MS, maxReintentos: 0, plazoMs: BUSQUEDA_CLAUDE_MS },
     });
   } catch (e) {
     console.error(`[${FUNCION}] búsqueda (Claude):`, e instanceof Error ? e.message : e);

@@ -60,6 +60,7 @@ const mensaje = (content: unknown[], extra: Record<string, unknown> = {}) => ({
   usage: { input_tokens: 100, output_tokens: 20 }, ...extra,
 });
 const texto = (v: unknown) => ({ type: "text", text: JSON.stringify(v) });
+const resultado = (url: string) => ({ type: "web_search_result", url, title: "t", encrypted_content: "x", page_age: null });
 
 beforeAll(async () => {
   vi.stubGlobal("Deno", { env: { get: (n: string) => ENV[n] } });
@@ -106,7 +107,7 @@ describe("extraer-vino-foto · Claude", () => {
       mensaje(
         [
           { type: "server_tool_use", id: "srv_1", name: "web_search", input: { query: "Pazo Señoráns 2023 precio" } },
-          { type: "web_search_tool_result", tool_use_id: "srv_1", content: [] },
+          { type: "web_search_tool_result", tool_use_id: "srv_1", content: [resultado("https://tienda-a.es/pazo"), resultado("https://tienda-b.es/pazo")] },
           { type: "text", text: `Aquí está:\n${JSON.stringify(FICHA)}` },
         ],
         { usage: { input_tokens: 500, output_tokens: 200, server_tool_use: { web_search_requests: 2 } } },
@@ -170,6 +171,29 @@ describe("extraer-vino-foto · Claude", () => {
     expect(r.status).toBe(200);
     expect(r.body.vino.precio_mercado).toBe(19);
     expect(r.body.vino.precio_mercado_fuentes.map((f: { url: string }) => f.url).sort()).toEqual(["https://tienda-a.es/pazo", "https://tienda-b.es/pazo"]);
+  });
+
+  it("sin sitios consultados (fuentes vacías) se descartan TODAS las ofertas; la ficha se conserva", async () => {
+    ENV.IA_PROVEEDOR_EXTRAER_VINO_FOTO = "anthropic";
+    ENV.ANTHROPIC_API_KEY_VINOS = "sk-ant-vinos";
+    await cargar(undefined);
+    h.respuestasClaude = [
+      mensaje([texto(LECTURA)]),
+      mensaje(
+        [
+          { type: "server_tool_use", id: "srv_1", name: "web_search", input: { query: "Pazo Señoráns 2023 precio" } },
+          { type: "web_search_tool_result", tool_use_id: "srv_1", content: [] },
+          { type: "text", text: JSON.stringify(FICHA) },
+        ],
+        { usage: { input_tokens: 500, output_tokens: 200, server_tool_use: { web_search_requests: 1 } } },
+      ),
+      mensaje([texto({ precio_sugerido: null, precio_razon: null })]),
+    ];
+    const r = await leer();
+    expect(r.status).toBe(200);
+    expect(r.body.vino.precio_mercado).toBeNull();
+    expect(r.body.vino.precio_mercado_fuentes ?? []).toEqual([]);
+    expect(r.body.vino.descripcion).toBe(FICHA.descripcion);
   });
 
   it("si la búsqueda con Claude falla, sigue con la lectura", async () => {

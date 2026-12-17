@@ -6,7 +6,8 @@ import { assert, assertEquals } from "https://deno.land/std@0.168.0/testing/asse
 import { acumuladorClaude } from "../../_shared/ia/cliente.ts";
 import { MODELO_SONNET } from "../../_shared/ia/config.ts";
 import { AcumuladorUso } from "../../_shared/registrar-uso-ia.ts";
-import { crearLlamarModelo, sinTiposEnLista } from "../llamada.ts";
+import { crearLlamarModelo } from "../llamada.ts";
+import { esquemaParaClaude } from "../../_shared/ia/esquema.ts";
 
 // deno-lint-ignore no-explicit-any
 type Json = any;
@@ -102,9 +103,9 @@ Deno.test("clasificar-productos sin interruptor va por OpenAI como siempre", asy
   assertEquals(usoClaude.vacio, true);
 });
 
-Deno.test("sinTiposEnLista no muta el original", () => {
+Deno.test("esquemaParaClaude (cliente común) pasa los nulos a anyOf y no muta el original", () => {
   const original = { type: "object", properties: { a: { type: ["string", "null"], description: "x" } } };
-  const copia = sinTiposEnLista(original) as Json;
+  const copia = esquemaParaClaude(original) as Json;
   assertEquals(copia.properties.a, { description: "x", anyOf: [{ type: "string" }, { type: "null" }] });
   assertEquals(original.properties.a.type, ["string", "null"]);
 });
