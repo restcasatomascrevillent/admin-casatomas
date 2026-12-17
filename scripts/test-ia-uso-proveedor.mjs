@@ -8,8 +8,8 @@ const leer = (r) => readFile(r, "utf8");
 const BASE = (await leer("supabase/migrations/20260928193000_costes_sistema.sql")).replace(/\r\n/g, "\n");
 const MIGRACION = await leer("supabase/migrations/20261212100100_ia_uso_proveedor.sql");
 const ROLLBACK = await leer("supabase/rollbacks/20261212100100_ia_uso_proveedor_ROLLBACK.sql");
-const PRECIOS_F2 = await leer("supabase/migrations/20261217100000_ia_precios_sonnet_opus.sql");
-const PRECIOS_F2_ROLLBACK = await leer("supabase/rollbacks/20261217100000_ia_precios_sonnet_opus_ROLLBACK.sql");
+const PRECIOS_F2 = await leer("supabase/migrations/20261217200000_ia_precios_sonnet_opus.sql");
+const PRECIOS_F2_ROLLBACK = await leer("supabase/rollbacks/20261217200000_ia_precios_sonnet_opus_ROLLBACK.sql");
 
 let fallos = 0;
 const ok = (c, m) => { if (c) console.log(`  ✓ ${m}`); else { fallos++; console.error(`  ✗ ${m}`); } };

@@ -87,7 +87,7 @@ export const MODELO_BUSQUEDA_WEB_CLAUDE = "anthropic-web-search";
 
 /**
  * Tarifas de Anthropic (las mismas que siembran en ia_precios las migraciones
- * 20261212100100_ia_uso_proveedor y 20261217100000_ia_precios_sonnet_opus).
+ * 20261212100100_ia_uso_proveedor y 20261217200000_ia_precios_sonnet_opus).
  * Haiku 5.5: 0,10 $ / 0,50 $ por millón con prompts de hasta 100K tokens.
  * Sonnet 5.5: 2 $ / 10 $ (cache leída 0,10 $). Opus 5.5: 4 $ / 20 $ (cache
  * leída 0,20 $). Cache escrita a 5 min: 1,25x la entrada. Búsqueda web:

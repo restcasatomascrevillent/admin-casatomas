@@ -1,5 +1,5 @@
 -- ============================================================================
--- 20261217100000_ia_precios_sonnet_opus — fase 2 de OpenAI → Anthropic (17/12/2026)
+-- 20261217200000_ia_precios_sonnet_opus — fase 2 de OpenAI → Anthropic (17/12/2026)
 -- ----------------------------------------------------------------------------
 -- Tarifas de los modelos de Claude que entran en la fase 2 (modelo por función
 -- en supabase/functions/_shared/ia/config.ts):
@@ -16,7 +16,7 @@
 -- Tarifas públicas sin verificar contra factura (verificado_en NULL).
 -- Idempotente: on conflict actualiza la fila.
 --
--- Vuelta atrás: supabase/rollbacks/20261217100000_ia_precios_sonnet_opus_ROLLBACK.sql
+-- Vuelta atrás: supabase/rollbacks/20261217200000_ia_precios_sonnet_opus_ROLLBACK.sql
 -- ============================================================================
 begin;
 
