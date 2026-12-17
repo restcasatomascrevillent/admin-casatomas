@@ -133,7 +133,7 @@ describe("Avisos", () => {
     h.filas = [aviso(1)];
     montar();
     await screen.findByText("Aviso 1");
-    expect(h.llamadas).toContainEqual({ op: "not", args: ["tipo", "in", "(reserva_sin_asignar)"] });
+    expect(h.llamadas).toContainEqual({ op: "not", args: ["tipo", "in", "(reserva_sin_asignar,peticion_urgente)"] });
   });
 
   it("al abrir un aviso con origen navega a él", async () => {

@@ -51,7 +51,6 @@ const SuperAdminAuditoria = lazy(() => import("./pages/SuperAdminAuditoria"));
 const SuperAdminServicios = lazy(() => import("./pages/SuperAdminServicios"));
 const SuperAdminLogs = lazy(() => import("./pages/SuperAdminLogs"));
 const SuperAdminInformes = lazy(() => import("./pages/SuperAdminInformes"));
-const SuperAdminTickets = lazy(() => import("./pages/SuperAdminTickets"));
 
 /**
  * Valores por defecto pensados para la red mala del local (07/11/2026, «Hoy» desde el móvil):
@@ -249,7 +248,8 @@ const App = () => (
                   <Route path="/super-admin/servicios" element={paginaSuperAdmin(<SuperAdminServicios />)} />
                   <Route path="/super-admin/informes" element={paginaSuperAdmin(<SuperAdminInformes />)} />
                   {/* Tickets (13/11/2026): las peticiones de los usuarios con el análisis de la IA. */}
-                  <Route path="/super-admin/tickets" element={paginaSuperAdmin(<SuperAdminTickets />)} />
+                  {/* Tickets (17/12/2026): los atiende OficiosOsIA desde su panel; la ruta vieja lleva al Control del Panel. */}
+                  <Route path="/super-admin/tickets" element={<Navigate to="/super-admin" replace />} />
                   <Route path="*" element={bajoDemanda(<NotFound />)} />
                 </Routes>
               </RouteErrorBoundary>

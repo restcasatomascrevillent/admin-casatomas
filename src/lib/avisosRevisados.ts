@@ -7,7 +7,12 @@ import { supabase } from "@/integrations/supabase/client";
  * `reservas-aviso-sin-asignar`) se quita en 20261124100000; mientras esa migración no esté aplicada
  * en un entorno, el panel ya no los pinta.
  */
-export const TIPOS_AVISO_RETIRADOS: readonly string[] = ["reserva_sin_asignar"];
+export const TIPOS_AVISO_RETIRADOS: readonly string[] = [
+  "reserva_sin_asignar",
+  // 17/12/2026: los tickets los atiende OficiosOsIA desde su panel (Clientes › Tickets), así que el
+  // aviso de petición urgente ya no va al Super Admin.
+  "peticion_urgente",
+];
 export const avisoRetirado = (tipo: string | null | undefined): boolean => !!tipo && TIPOS_AVISO_RETIRADOS.includes(tipo);
 
 /**

@@ -158,8 +158,7 @@ describe("menú del Super Admin", () => {
     expect(screen.getAllByRole("link").map((l) => l.getAttribute("aria-label"))).toEqual([
       "Control del Panel", "Usuarios", "Auditoría",
       "Informes",
-      // Tickets (13/11/2026): las peticiones de los usuarios, analizadas por la IA.
-      "Tickets",
+      // Tickets: desde el 17/12/2026 los atiende OficiosOsIA desde su panel (ya no salen aquí).
       // «Costes» es una pestaña de Servicios desde el 2026-11-04: ya no tiene entrada propia.
       // «Gestor Gasto» vuelve a estar aquí, en el grupo «Costes», desde el 2026-11-17.
       "Gestor Gasto", "Servicios",

@@ -67,7 +67,7 @@ describe("Control del Panel", () => {
       "peticiones", "ayuda", "avisos", "mi_cuenta",
     ]);
     expect(tarjetas().slice(MODULOS_PANEL.length)).toEqual([
-      "control_panel", "sa_usuarios", "auditoria", "informes", "tickets",
+      "control_panel", "sa_usuarios", "auditoria", "informes",
       "gestor_gasto", "servicios",
       "trafico_web", "logs", "resenas",
       "ecommerce", "asistente_telefonico", "espacios", "bot_web",
@@ -76,7 +76,7 @@ describe("Control del Panel", () => {
     expect(screen.getAllByTestId("funcionalidad-espacios")).toHaveLength(1);
     expect(screen.getByRole("heading", { level: 2, name: "Módulos del Super Admin" })).toBeInTheDocument();
     // Grupos con su título; cada lista se llama como su grupo.
-    const grupos = { "Día a día": ["dashboard", "reservas"], "Compras y equipo": ["facturas", "albaranes", "usuarios"], "Ayuda y cuenta": ["peticiones", "ayuda", "avisos", "mi_cuenta"], Administración: ["control_panel", "sa_usuarios", "auditoria", "informes", "tickets"], "Más módulos": ["ecommerce", "asistente_telefonico", "espacios", "bot_web"] };
+    const grupos = { "Día a día": ["dashboard", "reservas"], "Compras y equipo": ["facturas", "albaranes", "usuarios"], "Ayuda y cuenta": ["peticiones", "ayuda", "avisos", "mi_cuenta"], Administración: ["control_panel", "sa_usuarios", "auditoria", "informes"], "Más módulos": ["ecommerce", "asistente_telefonico", "espacios", "bot_web"] };
     for (const [titulo, claves] of Object.entries(grupos)) {
       const lista = screen.getByRole("list", { name: titulo });
       expect(within(lista).getAllByRole("listitem").map((li) => li.getAttribute("data-testid"))).toEqual(claves.map((c) => `funcionalidad-${c}`));

@@ -51,7 +51,7 @@ describe("catálogo del Super Admin", () => {
   it("en tu menú: sin fila, sí; con la fila apagada, no; Control del Panel, siempre", () => {
     const apagados = new Set([claveVistaSuperAdmin("logs"), claveVistaSuperAdmin("control_panel")]);
     const isEnabled = (k: string) => !apagados.has(k);
-    expect(moduloSuperAdminVisible(modulo("tickets"), isEnabled)).toBe(true);
+    expect(moduloSuperAdminVisible(modulo("informes"), isEnabled)).toBe(true);
     expect(moduloSuperAdminVisible(modulo("logs"), isEnabled)).toBe(false);
     expect(moduloSuperAdminVisible(modulo("control_panel"), isEnabled)).toBe(true);
     expect(claveVistaSuperAdmin("reservas")).toBe("superadmin:reservas");

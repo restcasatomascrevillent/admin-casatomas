@@ -34,7 +34,6 @@ import {
   Server,
   ShoppingCart,
   Star,
-  Ticket,
   Users,
   Wallet,
 } from "lucide-react";
@@ -131,15 +130,7 @@ export const MODULOS_SUPER_ADMIN: readonly ModuloSuperAdmin[] = [
     grupo: "administracion",
     ocultable: true,
   },
-  {
-    clave: "tickets",
-    nombre: "Tickets",
-    descripcion: "Peticiones de los usuarios del panel, analizadas por la IA.",
-    url: "/super-admin/tickets",
-    icono: Ticket,
-    grupo: "administracion",
-    ocultable: true,
-  },
+  // Tickets: desde el 17/12/2026 los atiende OficiosOsIA desde su panel (Clientes › Tickets).
   {
     clave: "gestor_gasto",
     nombre: "Gestor Gasto",
@@ -228,6 +219,7 @@ export const RUTAS_SUPER_ADMIN_FUERA_DEL_MENU: Readonly<Record<string, string>> 
   "/super-admin/login": "Inicio de sesión del Super Admin.",
   "/super-admin/costes": "Redirección antigua a Servicios › Costes.",
   "/super-admin/plantillas-email": "Redirección antigua a Reservas › Configuración › Plantillas.",
+  "/super-admin/tickets": "Redirección antigua: los tickets los atiende OficiosOsIA desde su panel (17/12/2026).",
 };
 
 /** ¿Sale el módulo del Super Admin en su menú? Los que no se pueden ocultar, siempre. */
