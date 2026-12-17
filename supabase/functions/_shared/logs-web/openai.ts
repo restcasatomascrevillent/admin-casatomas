@@ -19,6 +19,7 @@ import { AcumuladorUso, registrarUso } from "../registrar-uso-ia.ts";
 import { ESQUEMA_INCIDENCIA, type MensajeChat } from "../../procesar-logs-web/ia.ts";
 import { ESQUEMA_RESUMEN } from "../../resumen-logs-web/resumen.ts";
 import { generarJson, separarSistema } from "../ia/cliente.ts";
+import { claveAnthropic, proveedorDeFuncion } from "../ia/config.ts";
 
 const ESQUEMAS = { "procesar-logs-web": ESQUEMA_INCIDENCIA, "resumen-logs-web": ESQUEMA_RESUMEN } as const;
 
@@ -26,9 +27,11 @@ export const MODELO_LOGS = "gpt-4.1-mini";
 
 export function crearLlamadaIa(funcion: "procesar-logs-web" | "resumen-logs-web", cliente: ClienteSupabase, maxTokens = 1200) {
   const clave = claveOpenAI("otros");
-  if (!clave) return null;
+  // Sin clave de OpenAI solo se sigue si la función va con Claude y hay clave de Anthropic.
+  if (!clave && !(proveedorDeFuncion(funcion) === "anthropic" && claveAnthropic(funcion))) return null;
   // La llamada a OpenAI de siempre, sin cambios.
   const llamarOpenAI = async (mensajes: MensajeChat[], disparador: string): Promise<{ texto: string; modelo: string }> => {
+    if (!clave) throw new Error("Falta la clave de OpenAI (OPENAI_API_KEY)");
     const elegido = await configModeloFuncion(funcion, MODELO_LOGS, { cliente });
     const modelos = [elegido.modelo, ...(elegido.respaldo ? [elegido.respaldo] : [])];
     let ultimo: Error | null = null;

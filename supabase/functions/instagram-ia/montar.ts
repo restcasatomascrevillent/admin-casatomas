@@ -84,6 +84,8 @@ import {
   respuestaCupo,
   ErrorBD,
   ErrorOpenAI,
+  claudeDeInstagram,
+  hayClaude,
   FUNCION,
   guardarSugerencia,
   leerGuia,
@@ -514,7 +516,7 @@ export async function manejarMontar(valor: unknown, m: ContextoMontar): Promise<
   const formato = formatoFinal(e.formato, e.fotos.length);
 
   const clave = claveOpenAI("otros", (n) => env[n]);
-  if (!clave) {
+  if (!clave && !hayClaude(env)) {
     return json(503, { ok: false, tipo: "ia_no_disponible", error: "Falta la clave de OpenAI en los secretos de Supabase (OPENAI_API_KEY), la misma que usan las otras funciones de IA." });
   }
   registrarSecreto(clave);
@@ -621,13 +623,14 @@ export async function manejarMontar(valor: unknown, m: ContextoMontar): Promise<
   ];
 
   const uso = new AcumuladorUso(FUNCION, modelo, "chat");
+  const claude = claudeDeInstagram(env);
   const inicioMs = Date.now();
   const registrar = deps.registrar ?? registrarUso;
   try {
     let buena: RevisionMontaje | null = null;
     const descartadas: Array<{ motivos: string[] }> = [];
     for (let intento = 0; intento < MAX_INTENTOS && !buena; intento++) {
-      const { datos: d, bruto } = await pedirModelo(f, clave, modelo, mensajes, ESQUEMA_MONTAR, uso, 3000);
+      const { datos: d, bruto } = await pedirModelo(f, clave, modelo, mensajes, ESQUEMA_MONTAR, uso, 3000, claude);
       const r = revisarMontaje(d, e.fotos, formato, ctx, ahora, e.estilo);
       if (r.ok) buena = r;
       else {
@@ -683,6 +686,8 @@ export async function manejarMontar(valor: unknown, m: ContextoMontar): Promise<
     registro("error", FUNCION, "montar", err);
     return json(500, { ok: false, error: "No se pudo montar la publicación" });
   } finally {
-    await registrar(uso, { disparador: `usuario:${s.usuario}`, duracionMs: Date.now() - inicioMs });
+    const opcionesRegistro = { disparador: `usuario:${s.usuario}`, duracionMs: Date.now() - inicioMs };
+    await registrar(uso, opcionesRegistro);
+    if (!claude.acumulador.vacio) await registrar(claude.acumulador, opcionesRegistro);
   }
 }

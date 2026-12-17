@@ -1,10 +1,11 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { claveOpenAI } from "../_shared/clave-openai.ts";
 import { createClient as createClientBase } from "https://esm.sh/@supabase/supabase-js@2";
 import { autenticar, corsHeaders, jsonResponse, verificarSecreto } from "../procesar-factura/auth.ts";
 import { AcumuladorUso, registrarUso } from "../_shared/registrar-uso-ia.ts";
 import { clasificarPendientes, FUNCION, MODELO_POR_DEFECTO } from "./clasificacion.ts";
 import { modeloDeFuncion } from "../_shared/modelo-funcion.ts";
+import { acumuladorClaude } from "../_shared/ia/cliente.ts";
+import { crearLlamarModelo } from "./llamada.ts";
 import { clienteConAuditoria, conAuditoriaDePeticion } from "../_shared/audit-client.ts";
 const createClient = clienteConAuditoria(createClientBase, "clasificar-productos");
 
@@ -26,6 +27,8 @@ const createClient = clienteConAuditoria(createClientBase, "clasificar-productos
 //
 //  Secretos: OPENAI_API_KEY, OCR_TRABAJOS_SECRET (ya existen) y, opcional,
 //  CLASIFICAR_PRODUCTOS_MODELO (por defecto gpt-5.6-luna).
+//  Claude (17/12/2026): IA_PROVEEDOR_CLASIFICAR_PRODUCTOS=anthropic y
+//  ANTHROPIC_API_KEY_OCR (o ANTHROPIC_API_KEY); ver llamada.ts.
 //  Respuesta: { ok, pendientes, textos, propuestas, aplicado:{productos_creados, alias_creados, lineas_asignadas, lineas_pendientes} }
 //  La RPC va en tandas de 30 productos y reintenta si la base la corta por tiempo (clasificacion.ts).
 // ============================================================================
@@ -62,37 +65,22 @@ serve(conAuditoriaDePeticion("clasificar-productos", createClientBase, async (re
   const supabase = createClient(URL_SB, SERVICE, { auth: { autoRefreshToken: false, persistSession: false } });
   const modelo = await modeloDeFuncion(FUNCION, MODELO, { cliente: supabase });
   const uso = new AcumuladorUso(FUNCION, modelo, "chat");
+  const usoClaude = acumuladorClaude(FUNCION, "chat");
   const t0 = Date.now();
   try {
     const r = await clasificarPendientes({
       supabase,
-      llamarModelo: async (mensajes, esquema) => {
-        const res = await fetch("https://api.openai.com/v1/chat/completions", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${claveOpenAI("ocr")}` },
-          body: JSON.stringify({
-            model: modelo,
-            max_completion_tokens: 16000,
-            response_format: { type: "json_schema", json_schema: esquema },
-            messages: mensajes,
-          }),
-        });
-        const json = await res.json().catch(() => null);
-        uso.sumar(json?.usage);
-        if (!res.ok) throw new Error(`OpenAI ${res.status}: ${JSON.stringify(json)?.slice(0, 300)}`);
-        const choice = json?.choices?.[0];
-        if (choice?.message?.refusal) throw new Error(`El modelo rechazó clasificar: ${choice.message.refusal}`);
-        if (choice?.finish_reason === "length") throw new Error("La respuesta del modelo se cortó por el límite de tokens");
-        return JSON.parse(choice?.message?.content ?? "null");
-      },
+      llamarModelo: crearLlamarModelo({ modelo, uso, usoClaude }),
     });
     console.log(`[${FUNCION}] ${disparador} · ${JSON.stringify(r)}`);
     return jsonResponse({ ok: true, ...r });
   } catch (e) {
     uso.marcarError();
+    usoClaude.marcarError();
     console.error(`[${FUNCION}] ${disparador} · error:`, (e as Error)?.message ?? e);
     return jsonResponse({ ok: false, error: (e as Error)?.message ?? String(e) }, 500);
   } finally {
-    await registrarUso(uso, { disparador, duracionMs: Date.now() - t0, cliente: supabase });
+    // Los vacíos no se registran (registrarUso los salta).
+    await registrarUso([uso, usoClaude], { disparador, duracionMs: Date.now() - t0, cliente: supabase });
   }
 }));

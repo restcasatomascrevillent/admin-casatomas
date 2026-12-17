@@ -29,6 +29,15 @@
 //   (can_edit_section, la misma función que la RLS de la carta desde
 //   20261106500000, resuelta con el JWT del usuario; con solo «Ver» no se gasta IA).
 // - Clave del proceso «vinos»: OPENAI_API_KEY_VINOS (si falta, OPENAI_API_KEY).
+// - Claude (fase 2 IA, 17/12/2026): con IA_PROVEEDOR_EXTRAER_VINO_FOTO=anthropic
+//   las tres llamadas van por _shared/ia/cliente.ts (Opus 5.5 por defecto, clave
+//   ANTHROPIC_API_KEY_VINOS o ANTHROPIC_API_KEY), con los mismos prompts. La
+//   búsqueda usa la herramienta web_search de Claude (máx. 5 búsquedas, 60 s):
+//   sin salida estructurada, el JSON sale del texto. Las ofertas se filtran
+//   por los sitios consultados (hosts de r.fuentes: resultados de búsqueda y
+//   citas), además de por precio y formato; sin fuentes se descartan todas.
+//   Sin reintentos: lectura 45 s, búsqueda 60 s y precio 20 s como mucho. Sin
+//   interruptor, todo sigue igual con OpenAI.
 //
 // - Parker (08/11/2026): además devuelve bodega, cuvee, la añada SOLO si se lee
 //   en la etiqueta (anada; null si no se distingue), sin_anada (espumoso NV),
@@ -54,6 +63,14 @@ import { AcumuladorUso, registrarUso } from "../_shared/registrar-uso-ia.ts";
 import { ejemplosUbicacion, elegirRegion, type UbicacionCarta } from "../_shared/ubicacion-vino.ts";
 import { motivoErrorOpenAI } from "../_shared/error-openai.ts";
 import { limpiarPuntuacionesEtiqueta } from "../_shared/parker.ts";
+import {
+  acumuladorBusquedasClaude,
+  acumuladorClaude,
+  generarJson,
+  mensajesDesdeOpenAI,
+  type MensajeOpenAI,
+} from "../_shared/ia/cliente.ts";
+import { claveAnthropic, proveedorDeFuncion } from "../_shared/ia/config.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -69,6 +86,13 @@ const OPENAI_RESPONSES_URL = "https://api.openai.com/v1/responses";
 const MODEL = (Deno.env.get("VINO_FOTO_MODELO") ?? "").trim() || "gpt-4.1";
 const MODELO_BUSQUEDA = (Deno.env.get("VINO_BUSQUEDA_MODELO") ?? "").trim() || "gpt-4.1-mini";
 const BUSQUEDA_MS = 20_000;
+// Claude (interruptor en anthropic): Opus con búsqueda tarda más que gpt-4.1-mini.
+const BUSQUEDA_CLAUDE_MS = 60_000;
+// Peor caso de las tres llamadas a Claude, en serie y sin reintentos (revisión
+// del 17/12/2026): lectura 45 s (LIMITES_POR_FUNCION) + búsqueda 60 s + precio
+// 20 s = 125 s, dentro de los 150 s del worker.
+const PRECIO_CLAUDE_MS = 20_000;
+const BUSQUEDAS_CLAUDE = 5;
 // ia_uso solo guarda tokens; la tarifa por llamada de búsqueda (~0,01 $) se
 // registra como un "modelo" aparte con 1.000 tokens ficticios por llamada y
 // tarifa 10 $/1M en ia_precios (migración 20261008210000).
@@ -103,6 +127,9 @@ interface Recorte {
   w: number;
   h: number;
 }
+
+const objetoONull = (v: unknown): Record<string, unknown> | null =>
+  v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -414,6 +441,7 @@ async function sugerirPrecio(
   base: VinoCarta[],
   precioMercado: number | null,
   uso: AcumuladorUso,
+  usoClaude: AcumuladorUso,
 ): Promise<{ precio_sugerido: number | null; precio_razon: string | null }> {
   const nada = { precio_sugerido: null, precio_razon: null };
   if (!base.length && precioMercado === null) return nada;
@@ -426,11 +454,7 @@ async function sugerirPrecio(
     `Precio en tienda (mediana de tiendas online españolas, 75 cl): ${precioMercado !== null ? `${precioMercado} €` : "desconocido"}`,
   ].join("\n");
   try {
-    const raw = await llamarOpenAI({
-      temperature: 0.2,
-      max_tokens: 150,
-      response_format: SCHEMA_PRECIO,
-      messages: [
+    const mensajes: MensajeOpenAI[] = [
         {
           role: "system",
           content: [
@@ -448,8 +472,17 @@ async function sugerirPrecio(
           role: "user",
           content: `VINO NUEVO:\n${ficha}\n\nVINOS DE LA CARTA (nombre | D.O. | categoría | precio):\n${lista.length ? lista.join("\n") : "(ninguno comparable)"}`,
         },
-      ],
-    }, uso, 20000);
+    ];
+    const raw = await generarJson<Record<string, unknown> | null>({
+      funcion: FUNCION,
+      ...mensajesDesdeOpenAI(mensajes),
+      esquema: SCHEMA_PRECIO.json_schema.schema,
+      openai: () => llamarOpenAI({ temperature: 0.2, max_tokens: 150, response_format: SCHEMA_PRECIO, messages: mensajes }, uso, 20000),
+      desdeClaude: (r) => objetoONull(r.datos),
+      registro: { acumulador: usoClaude },
+      // Como la de OpenAI (20 s), sin reintentos.
+      deps: { timeoutMs: PRECIO_CLAUDE_MS, maxReintentos: 0, plazoMs: PRECIO_CLAUDE_MS },
+    });
     if (!raw) return nada;
     const p = typeof raw.precio_sugerido === "number" && Number.isFinite(raw.precio_sugerido) ? raw.precio_sugerido : null;
     if (p === null || p <= 0 || p > 5000) return nada;
@@ -551,6 +584,16 @@ function hostDe(url: string): string | null {
   }
 }
 
+/** Hosts (sin www.) de las URLs consultadas por Claude. */
+function hostsDeFuentes(fuentes: ReadonlyArray<string> | undefined): Set<string> {
+  const hosts = new Set<string>();
+  for (const f of fuentes ?? []) {
+    const h = hostDe(f);
+    if (h) hosts.add(h);
+  }
+  return hosts;
+}
+
 function mediana(nums: number[]): number | null {
   if (!nums.length) return null;
   const o = [...nums].sort((a, b) => a - b);
@@ -601,7 +644,12 @@ function leerRespuestaBusqueda(data: Record<string, unknown>): { json: Record<st
   return { json, hosts, llamadas };
 }
 
-function limpiarFicha(raw: Record<string, unknown>, hosts: Set<string>): FichaMercado {
+/**
+ * `exigirFuentes` (ruta Claude): sin sitios consultados no se acepta ninguna
+ * oferta (el precio no estaría respaldado por una búsqueda real). Con OpenAI,
+ * como siempre: sin fuentes no se filtra.
+ */
+function limpiarFicha(raw: Record<string, unknown>, hosts: Set<string>, exigirFuentes = false): FichaMercado {
   const ofertas: FuentePrecio[] = [];
   const vistas = new Set<string>();
   for (const o of Array.isArray(raw.ofertas) ? (raw.ofertas as Array<Record<string, unknown>>) : []) {
@@ -610,8 +658,8 @@ function limpiarFicha(raw: Record<string, unknown>, hosts: Set<string>): FichaMe
     let precio = typeof o?.precio === "number" && Number.isFinite(o.precio) ? o.precio : NaN;
     const formato = typeof o?.formato_cl === "number" && o.formato_cl > 0 ? o.formato_cl : 75;
     if (!host || !(precio > 0)) continue;
-    // Si hay fuentes, la URL tiene que ser de un sitio realmente consultado.
-    if (hosts.size && !hosts.has(host)) continue;
+    // Si hay fuentes (o se exigen), la URL tiene que ser de un sitio realmente consultado.
+    if ((hosts.size || exigirFuentes) && !hosts.has(host)) continue;
     if (vistas.has(url)) continue;
     precio = (precio * 75) / formato; // a botella de 75 cl
     if (precio < 2 || precio > 3000) continue;
@@ -637,6 +685,7 @@ async function buscarFichaMercado(
   ejemplos: string[],
   uso: AcumuladorUso,
   usoLlamadas: AcumuladorUso,
+  claude: { uso: AcumuladorUso; busquedas: AcumuladorUso },
 ): Promise<FichaMercado | null> {
   const ficha = [
     `Vino (leído de la etiqueta): ${vino.nombre ?? "?"}`,
@@ -644,6 +693,37 @@ async function buscarFichaMercado(
     `Uva: ${vino.ingredientes ?? "?"}`,
     `Región: ${vino.ubicacion_region ?? "?"} (${vino.ubicacion_pais ?? "?"})`,
   ].join("\n");
+  const sinFormato = `${ficha}\n\nDevuelve SOLO un objeto JSON con las claves ficha_encontrada, descripcion, ingredientes, denominacion_origen, ubicacion_region y ofertas [{tienda,url,precio,formato_cl}].`;
+  try {
+    return await generarJson<FichaMercado | null>({
+      funcion: FUNCION,
+      sistema: promptBusqueda(ejemplos),
+      mensajes: [{ role: "user", content: sinFormato }],
+      busquedaWeb: { maxUsos: BUSQUEDAS_CLAUDE, pais: "ES" },
+      openai: () => buscarFichaMercadoOpenAI(ficha, sinFormato, ejemplos, uso, usoLlamadas),
+      // Solo ofertas de sitios realmente consultados; sin fuentes, ninguna (revisión del 17/12/2026).
+      desdeClaude: (r) => {
+        const raw = objetoONull(r.datos);
+        return raw ? limpiarFicha(raw, hostsDeFuentes(r.fuentes), true) : null;
+      },
+      registro: { acumulador: claude.uso, acumuladorBusquedas: claude.busquedas },
+      // Plazo total (continuaciones de búsqueda incluidas), sin reintentos.
+      deps: { timeoutMs: BUSQUEDA_CLAUDE_MS, maxReintentos: 0, plazoMs: BUSQUEDA_CLAUDE_MS },
+    });
+  } catch (e) {
+    console.error(`[${FUNCION}] búsqueda (Claude):`, e instanceof Error ? e.message : e);
+    return null;
+  }
+}
+
+/** Búsqueda con la Responses API de OpenAI (la de siempre). */
+async function buscarFichaMercadoOpenAI(
+  ficha: string,
+  sinFormato: string,
+  ejemplos: string[],
+  uso: AcumuladorUso,
+  usoLlamadas: AcumuladorUso,
+): Promise<FichaMercado | null> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), BUSQUEDA_MS);
   const llamar = (conFormato: boolean) =>
@@ -661,9 +741,7 @@ async function buscarFichaMercado(
           { role: "system", content: promptBusqueda(ejemplos) },
           {
             role: "user",
-            content: conFormato
-              ? ficha
-              : `${ficha}\n\nDevuelve SOLO un objeto JSON con las claves ficha_encontrada, descripcion, ingredientes, denominacion_origen, ubicacion_region y ofertas [{tienda,url,precio,formato_cl}].`,
+            content: conFormato ? ficha : sinFormato,
           },
         ],
       }),
@@ -758,7 +836,8 @@ serve(conAuditoriaDePeticion(FUNCION, createClientBase, async (req) => {
     return json({ ok: false, error: "Formato de imagen no soportado" }, 400);
   }
 
-  if (!OPENAI_KEY) return json({ ok: false, error: "OPENAI_API_KEY no configurada" }, 500);
+  const conClaude = proveedorDeFuncion(FUNCION) === "anthropic" && !!claveAnthropic(FUNCION);
+  if (!OPENAI_KEY && !conClaude) return json({ ok: false, error: "OPENAI_API_KEY no configurada" }, 500);
 
   // ---- Carta actual (cliente del usuario; si falla, se sigue sin ella) ---
   const carta = await leerCarta(supabaseUser);
@@ -771,15 +850,16 @@ serve(conAuditoriaDePeticion(FUNCION, createClientBase, async (req) => {
   const uso = new AcumuladorUso(FUNCION, MODEL, "vision");
   const usoBusqueda = new AcumuladorUso(FUNCION, MODELO_BUSQUEDA, "chat");
   const usoLlamadasBusqueda = new AcumuladorUso(FUNCION, MODELO_LLAMADA_BUSQUEDA, "otro");
+  // Lo que gaste Claude (interruptor en anthropic) va en sus propias filas.
+  const usoClaude = acumuladorClaude(FUNCION, "vision");
+  const usoBusquedaClaude = acumuladorClaude(FUNCION, "chat");
+  const usoBusquedasWebClaude = acumuladorBusquedasClaude(FUNCION);
   const inicioMs = Date.now();
 
   const fallo: FalloOpenAI = {};
   try {
-    const raw = await llamarOpenAI({
-      temperature: 0.3,
-      max_tokens: 1000,
-      response_format: schemaLectura(categorias),
-      messages: [
+    const formatoLectura = schemaLectura(categorias);
+    const mensajesLectura: MensajeOpenAI[] = [
         {
           role: "system",
           content: buildSystem(categorias, resumenCategorias(carta, categorias), ejemplosNombre(carta), ejemplosTono(carta), ejemplosUbicacion(carta)),
@@ -791,8 +871,16 @@ serve(conAuditoriaDePeticion(FUNCION, createClientBase, async (req) => {
             { type: "image_url", image_url: { url: imagen, detail: "high" } },
           ],
         },
-      ],
-    }, uso, 45000, fallo);
+    ];
+    const raw = await generarJson<Record<string, unknown> | null>({
+      funcion: FUNCION,
+      ...mensajesDesdeOpenAI(mensajesLectura),
+      esquema: formatoLectura.json_schema.schema,
+      openai: () =>
+        llamarOpenAI({ temperature: 0.3, max_tokens: 1000, response_format: formatoLectura, messages: mensajesLectura }, uso, 45000, fallo),
+      desdeClaude: (r) => objetoONull(r.datos),
+      registro: { acumulador: usoClaude },
+    });
 
     if (!raw) {
       uso.marcarError();
@@ -810,7 +898,10 @@ serve(conAuditoriaDePeticion(FUNCION, createClientBase, async (req) => {
     Object.assign(vino, datosParker(raw));
 
     // Búsqueda web (precio de tienda + ficha). Si falla, se sigue sin ella.
-    const mercado = await buscarFichaMercado(vino, ejemplosTono(carta), usoBusqueda, usoLlamadasBusqueda);
+    const mercado = await buscarFichaMercado(vino, ejemplosTono(carta), usoBusqueda, usoLlamadasBusqueda, {
+      uso: usoBusquedaClaude,
+      busquedas: usoBusquedasWebClaude,
+    });
     vino.precio_mercado = mercado?.precio_mercado ?? null;
     vino.precio_mercado_fuentes = mercado?.precio_mercado_fuentes ?? [];
     if (mercado?.descripcion) vino.descripcion = mercado.descripcion;
@@ -827,6 +918,7 @@ serve(conAuditoriaDePeticion(FUNCION, createClientBase, async (req) => {
       basePrecios(carta, vino.categoria as string | null, vino.denominacion_origen as string | null),
       vino.precio_mercado as number | null,
       uso,
+      usoClaude,
     );
     vino.precio_sugerido = precio.precio_sugerido;
     vino.precio_razon = precio.precio_razon;
@@ -842,6 +934,6 @@ serve(conAuditoriaDePeticion(FUNCION, createClientBase, async (req) => {
       : `No se pudo leer la etiqueta: ${message.slice(0, 160)}`;
     return json({ ok: false, error: motivo }, 500);
   } finally {
-    await registrarUso([uso, usoBusqueda, usoLlamadasBusqueda], { disparador: `usuario:${permiso.userId}`, duracionMs: Date.now() - inicioMs });
+    await registrarUso([uso, usoBusqueda, usoLlamadasBusqueda, usoClaude, usoBusquedaClaude, usoBusquedasWebClaude], { disparador: `usuario:${permiso.userId}`, duracionMs: Date.now() - inicioMs });
   }
 }));

@@ -17,6 +17,10 @@
 // - Clave: proceso «otros» → OPENAI_API_KEY (_shared/clave-openai.ts).
 // - Modelo: ia_modelo_funcion (Super Admin › Servicios › Modelos) si tiene
 //   fila; si no, env RESERVA_MANUSCRITA_MODELO, por defecto gpt-4.1.
+// - Claude (fase 2 IA, 17/12/2026): con IA_PROVEEDOR_INTERPRETAR_RESERVA_MANUSCRITA=
+//   anthropic la lectura va por _shared/ia/cliente.ts (Sonnet 5.5 por defecto,
+//   clave ANTHROPIC_API_KEY), mismo prompt y mismo esquema. Sin interruptor,
+//   OpenAI como siempre.
 //
 // Body: { imagen: "<data:image/png;base64,…>", espacios?: string[], fecha_pagina?: "YYYY-MM-DD" }
 // Respuesta: { ok: true, lectura: LecturaModelo } | { ok: false, error }
@@ -29,6 +33,8 @@ import { motivoErrorOpenAI } from "../_shared/error-openai.ts";
 import { modeloDeFuncion, parametrosChat } from "../_shared/modelo-funcion.ts";
 import { AcumuladorUso, registrarUso } from "../_shared/registrar-uso-ia.ts";
 import { limpiarLecturaModelo } from "../_shared/reserva-manuscrita.ts";
+import { acumuladorClaude, generarJson, mensajesDesdeOpenAI, type MensajeOpenAI } from "../_shared/ia/cliente.ts";
+import { claveAnthropic, proveedorDeFuncion } from "../_shared/ia/config.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -159,7 +165,8 @@ serve(conAuditoriaDePeticion(FUNCION, createClientBase, async (req) => {
     : null;
 
   const clave = claveOpenAI("otros");
-  if (!clave) return json({ ok: false, error: "OPENAI_API_KEY no configurada" }, 500);
+  const conClaude = proveedorDeFuncion(FUNCION) === "anthropic" && !!claveAnthropic(FUNCION);
+  if (!clave && !conClaude) return json({ ok: false, error: "OPENAI_API_KEY no configurada" }, 500);
 
   const serviceKey = env("SUPABASE_SERVICE_ROLE_KEY");
   const clienteModelo = serviceKey
@@ -168,10 +175,22 @@ serve(conAuditoriaDePeticion(FUNCION, createClientBase, async (req) => {
   const modelo = await modeloDeFuncion(FUNCION, env("RESERVA_MANUSCRITA_MODELO") || "gpt-4.1", { cliente: clienteModelo });
 
   const uso = new AcumuladorUso(FUNCION, modelo, "vision");
+  const usoClaude = acumuladorClaude(FUNCION, "vision");
   const inicioMs = Date.now();
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 40_000);
-  try {
+  const mensajes: MensajeOpenAI[] = [
+    { role: "system", content: prompt(espacios, fechaPagina) },
+    {
+      role: "user",
+      content: [
+        { type: "text", text: "Lee esta reserva escrita a mano y devuelve el JSON." },
+        { type: "image_url", image_url: { url: imagen, detail: "high" } },
+      ],
+    },
+  ];
+  // La llamada de siempre a OpenAI (devuelve la respuesta HTTP de la función).
+  const leerConOpenAI = async (): Promise<Response> => {
     const res = await fetch(OPENAI_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${clave}` },
@@ -179,16 +198,7 @@ serve(conAuditoriaDePeticion(FUNCION, createClientBase, async (req) => {
         model: modelo,
         ...parametrosChat(modelo, 600, 0),
         response_format: SCHEMA,
-        messages: [
-          { role: "system", content: prompt(espacios, fechaPagina) },
-          {
-            role: "user",
-            content: [
-              { type: "text", text: "Lee esta reserva escrita a mano y devuelve el JSON." },
-              { type: "image_url", image_url: { url: imagen, detail: "high" } },
-            ],
-          },
-        ],
+        messages: mensajes,
       }),
       signal: controller.signal,
     });
@@ -212,6 +222,16 @@ serve(conAuditoriaDePeticion(FUNCION, createClientBase, async (req) => {
       return json({ ok: false, error: "La IA no devolvió datos legibles; prueba otra vez" }, 502);
     }
     return json({ ok: true, lectura: limpiarLecturaModelo(raw) });
+  };
+  try {
+    return await generarJson<Response>({
+      funcion: FUNCION,
+      ...mensajesDesdeOpenAI(mensajes),
+      esquema: SCHEMA.json_schema.schema,
+      openai: leerConOpenAI,
+      desdeClaude: (r) => json({ ok: true, lectura: limpiarLecturaModelo(r.datos) }),
+      registro: { acumulador: usoClaude },
+    });
   } catch (error) {
     uso.marcarError();
     const message = error instanceof Error ? error.message : "Error desconocido";
@@ -222,6 +242,6 @@ serve(conAuditoriaDePeticion(FUNCION, createClientBase, async (req) => {
     return json({ ok: false, error: motivo }, 500);
   } finally {
     clearTimeout(timeout);
-    await registrarUso([uso], { disparador: `usuario:${permiso.userId}`, duracionMs: Date.now() - inicioMs });
+    await registrarUso([uso, usoClaude], { disparador: `usuario:${permiso.userId}`, duracionMs: Date.now() - inicioMs });
   }
 }));

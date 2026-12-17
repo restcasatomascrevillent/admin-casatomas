@@ -1,6 +1,8 @@
 // deno-lint-ignore-file no-explicit-any
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { claveOpenAI } from "../_shared/clave-openai.ts";
+import { crearPasoClaude, type PasoChatIa, usageDeError } from "../_shared/ia/pasoChatClaude.ts";
+import { decidirPaso, PLAZO_CLAUDE_MS, sumarUsageClaude, timeoutDelPaso, trasErrorClaude } from "./pasoClaude.ts";
 import { createClient as createClientBase } from "https://esm.sh/@supabase/supabase-js@2";
 import { firmarSessionToken, verificarSessionToken } from "./session-token.ts";
 import {
@@ -1456,7 +1458,13 @@ serve(conAuditoriaDePeticion("chat-web", createClientBase, async (req) => {
     const maxChars = Number(cupo.config?.max_chars) || MAX_CHARS_DEFECTO;
     const maxOutputTokens = Number(cupo.config?.max_output_tokens) || MAX_TOKENS_RESPUESTA_DEFECTO;
     const uso: UsoAcumulado = { prompt: 0, cached: 0, cacheWrite: 0, completion: 0, llamadas: 0 };
-    const modelo = await modeloDeFuncion("chat-web", MODEL, { cliente: supabase });
+    // IA_PROVEEDOR_CHAT_WEB=anthropic (17/12/2026): cada paso del MISMO bucle lo
+    // contesta Claude (Haiku 5.5 por defecto; ../_shared/ia/pasoChatClaude.ts).
+    // Cupo, topes, historial, herramientas y cierre de uso no cambian; el coste
+    // del tope diario sale de ia_precios con el modelo de Claude.
+    let pasoClaude: PasoChatIa | null = crearPasoClaude("chat-web", { margenRazonamiento: 2000 });
+    const modeloOpenAI = await modeloDeFuncion("chat-web", MODEL, { cliente: supabase });
+    let modelo = pasoClaude ? pasoClaude.modelo : modeloOpenAI;
     let estadoCierre: "ok" | "error" = "error";
 
     // A partir de aquí hay una fila 'reservado' abierta: el `finally` la
@@ -1543,9 +1551,59 @@ serve(conAuditoriaDePeticion("chat-web", createClientBase, async (req) => {
       // ── Loop de function-calling ──
       let respuesta: string | null = null;
       const cacheTablas: CacheTablas = new Map();
+      // Plazo de los pasos de Claude (pasoClaude.ts): el finally tiene que llegar a cerrar el uso.
+      const limiteClaude = Date.now() + PLAZO_CLAUDE_MS;
       try {
         for (let paso = 0; paso < MAX_PASOS_TOOLS; paso++) {
           const ultimoPaso = paso === MAX_PASOS_TOOLS - 1;
+          if (pasoClaude) {
+            uso.llamadas++;
+            let r: Awaited<ReturnType<PasoChatIa>>;
+            try {
+              r = await pasoClaude({
+                mensajes: messages,
+                herramientas: TOOLS,
+                sinHerramientas: ultimoPaso,
+                maxTokensTexto: maxOutputTokens,
+                // Un solo intento de 25 s como mucho, dentro del plazo global.
+                timeoutMs: timeoutDelPaso(limiteClaude),
+              });
+            } catch (e) {
+              // Un refusal trae el usage de la respuesta (facturada).
+              sumarUsageClaude(uso, usageDeError(e));
+              // Solo un 429/5xx del primer paso (sin herramientas ejecutadas) se repite con OpenAI;
+              // un refusal no (saltaría la negativa): mensaje genérico.
+              if (trasErrorClaude(e, paso) === "openai") {
+                console.warn("[chat-web] Claude no salió; se repite con OpenAI:", (e as Error)?.message);
+                pasoClaude = null;
+                modelo = modeloOpenAI;
+                paso--;
+                continue;
+              }
+              throw e;
+            }
+            // usage de Anthropic: input_tokens va SIN la caché (leída y escrita aparte).
+            sumarUsageClaude(uso, r.usage);
+            const msgClaude = r.msg;
+            messages.push(msgClaude);
+            const decision = decidirPaso(r, ultimoPaso);
+            if (decision.tipo === "generico") throw new Error(decision.motivo);
+            if (decision.tipo === "herramientas") {
+              for (const tc of msgClaude.tool_calls ?? []) {
+                let args = {};
+                try {
+                  args = JSON.parse(tc.function.arguments || "{}");
+                } catch {
+                  /* noop */
+                }
+                const resultado = await ejecutarTool(tc.function.name, args, supabase, idiom, cacheTablas);
+                messages.push({ role: "tool", tool_call_id: tc.id, content: resultado });
+              }
+              continue;
+            }
+            respuesta = decision.texto;
+            break;
+          }
           const res = await fetch(`${OPENAI}/chat/completions`, {
             method: "POST",
             headers: { "Content-Type": "application/json", Authorization: `Bearer ${OPENAI_KEY}` },
