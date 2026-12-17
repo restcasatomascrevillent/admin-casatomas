@@ -453,6 +453,7 @@ export function resumenEntrada(entrada: AuditLogEntry): string {
       "list-users": "consultar la lista de usuarios",
       "notify-config-bot-change": "notificar un cambio del asistente web",
       "notify-reservation-change": "notificar un cambio de reserva",
+      "correo-cliente-reserva": "escribir un correo al cliente de una reserva",
       "panel-auth": "validar el acceso al panel",
       "leer-metricas": "consultar las métricas del panel",
       "registrar-metrica": "registrar una métrica del panel",
