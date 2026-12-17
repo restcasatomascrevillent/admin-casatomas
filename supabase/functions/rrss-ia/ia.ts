@@ -27,6 +27,12 @@
  * creativo solo si el trabajo lo permite) y los validadores de textos
  * (_shared/rrss/validar.ts: precios, promociones, datos personales,
  * alérgenos, TOUZA sin reservas).
+ *
+ * Claude (17/12/2026, fase 2): con IA_PROVEEDOR_RRSS_IA=anthropic y
+ * ANTHROPIC_API_KEY, proponer/pieza/textos/ideas van por Claude (Haiku 5.5
+ * salvo IA_MODELO_RRSS_IA) con los mismos prompts, imágenes (URL firmada) y
+ * esquemas (pedirIa). La transcripción («transcribir», whisper-1) se queda en
+ * OpenAI y sigue necesitando OPENAI_API_KEY. Sin el interruptor, todo igual.
  */
 import { claveOpenAI } from "../_shared/clave-openai.ts";
 import { motivoErrorOpenAI } from "../_shared/error-openai.ts";
@@ -36,6 +42,9 @@ import { registrarSecreto, sanear } from "../_shared/instagram/secretos.ts";
 import { autorizarMarketing, type Sesion } from "../_shared/instagram/supabase.ts";
 import { anonimizar, type MarcaIA } from "../_shared/instagram/validar-ia.ts";
 import { ErrorOpenAI, leerGuia, leerNombresCarta, leerPlato, leerVino, leerVinosMarca, pedirModelo, platoParaModelo, type Mensaje, type ParteMensaje } from "../instagram-ia/ia.ts";
+import { acumuladorClaude, type DependenciasIa, generarJson, mensajesDesdeOpenAI } from "../_shared/ia/cliente.ts";
+import { claveAnthropic, envDeDeno, type LectorEnv, proveedorDeFuncion } from "../_shared/ia/config.ts";
+import type { EsquemaJson } from "../_shared/ia/esquema.ts";
 import { esEstilo, ESTILOS, type EstiloId } from "../_shared/rrss/estilos.ts";
 import { esCanal, esTipoContenido, formatoSalida, problemasArchivos, proporcion, type Canal, type FormatoSalida, type TipoContenido } from "../_shared/rrss/formatos.ts";
 import { normalizarHashtags, normalizarPlan, MAX_HASHTAGS, type PiezaFoto, type PlanEdicion } from "../_shared/rrss/plan.ts";
@@ -297,6 +306,56 @@ interface Llamada {
   modelo: string;
   uso: AcumuladorUso;
   cuerpo: Record<string, unknown>;
+  /** Acumulador de Claude (lo registra manejarRrssIA si se usó). */
+  usoClaude?: AcumuladorUso;
+  /** Dependencias del cliente común de IA (env, fetch). */
+  depsIa?: DependenciasIa;
+}
+
+/** Lector de secretos para el cliente común: el `env` inyectado y, si no lo hay (producción), Deno. */
+export function lectorEnv(env: Record<string, string | undefined>, inyectado: boolean): LectorEnv {
+  return (n) => env[n] ?? (inyectado ? undefined : envDeDeno(n));
+}
+
+/** La función va con Claude y hay clave de Anthropic. */
+export function conClaude(leer: LectorEnv): boolean {
+  return proveedorDeFuncion(FUNCION, leer) === "anthropic" && !!claveAnthropic(FUNCION, leer);
+}
+
+/**
+ * pedirModelo de instagram-ia (OpenAI, sin cambios) envuelto en generarJson con
+ * el interruptor de rrss-ia: con «anthropic», Claude con los mismos mensajes
+ * (texto e imágenes) y esquema, y la misma forma de respuesta. Los fallos de
+ * Claude salen como ErrorOpenAI (502 «ia_no_disponible»).
+ */
+export async function pedirIa(
+  ll: Pick<Llamada, "f" | "clave" | "modelo" | "uso" | "usoClaude" | "depsIa">,
+  mensajes: Mensaje[],
+  esquema: { name: string; strict: boolean; schema: unknown },
+  maxTokens: number,
+): Promise<{ variantes: unknown[]; datos: Record<string, unknown>; bruto: string; modelo: string }> {
+  try {
+    return await generarJson({
+      funcion: FUNCION,
+      ...mensajesDesdeOpenAI(mensajes),
+      esquema: esquema.schema as EsquemaJson,
+      // Claude cuenta su razonamiento en max_tokens: más margen que en OpenAI.
+      maxTokens: Math.max(maxTokens * 2, 4096),
+      openai: async () => {
+        if (!ll.clave) throw new ErrorOpenAI("Falta OPENAI_API_KEY en los secretos de Supabase");
+        return { ...(await pedirModelo(ll.f, ll.clave, ll.modelo, mensajes, esquema, ll.uso, maxTokens)), modelo: ll.modelo };
+      },
+      desdeClaude: (r) => {
+        const datos = (r.datos && typeof r.datos === "object" ? r.datos : {}) as Record<string, unknown> & { variantes?: unknown };
+        return { variantes: Array.isArray(datos.variantes) ? datos.variantes : [], datos, bruto: r.texto, modelo: r.modelo };
+      },
+      registro: { operacion: "vision", ...(ll.usoClaude ? { acumulador: ll.usoClaude } : {}) },
+      deps: ll.depsIa,
+    });
+  } catch (e) {
+    if (e instanceof ErrorOpenAI) throw e;
+    throw new ErrorOpenAI(sanear((e as Error)?.message ?? e));
+  }
 }
 
 function contextoPlan(p: FilaProyecto, archivos: FilaArchivo[]) {
@@ -313,7 +372,8 @@ function contextoPlan(p: FilaProyecto, archivos: FilaArchivo[]) {
   };
 }
 
-async function proponer({ s, f, clave, modelo, uso, cuerpo }: Llamada): Promise<Response> {
+async function proponer(ll: Llamada): Promise<Response> {
+  const { s, cuerpo } = ll;
   const p = await leerProyecto(s, String(cuerpo.proyectoId ?? ""));
   const archivos = await leerArchivos(s, p.id);
   const pendientes = archivos.filter((a) => a.estado !== "listo");
@@ -335,16 +395,17 @@ async function proponer({ s, f, clave, modelo, uso, cuerpo }: Llamada): Promise<
     { role: "system", content: sistema(INSTRUCCIONES_PROPONER) },
     { role: "user", content: [{ type: "text", text: bloque("DATOS", datos) }, ...imagenes, { type: "text", text: bloque("USUARIO", usuario || "(sin instrucciones: decide tú con el estilo y los archivos)") }] },
   ];
-  const r = await pedirModelo(f, clave, modelo, mensajes, ESQUEMA_PLAN, uso, 6000);
+  const r = await pedirIa(ll, mensajes, ESQUEMA_PLAN, 6000);
   let plan = normalizarPlan(planDesdeModelo(r.datos, ctx.estilo), ctx);
   plan = revisarPlan(plan, { marca: p.marca, permitido: p.instrucciones ?? "" }, p.canal);
   plan.avisos = [...new Set([...avisos, ...plan.avisos])];
   if (plan.piezas.length === 0) throw new ErrorRrss("La IA no devolvió ninguna pieza válida: prueba otra vez o usa la edición básica", 422);
   await patch(s, "rrss_proyectos", `id=eq.${p.id}`, { plan, plan_ia: plan, textos: plan.textos, ...(p.titulo ? {} : { titulo: plan.textos.titular.slice(0, 120) }) });
-  return json(200, { ok: true, accion: "proponer", plan, avisos: plan.avisos, modelo });
+  return json(200, { ok: true, accion: "proponer", plan, avisos: plan.avisos, modelo: r.modelo });
 }
 
-async function pieza({ s, f, clave, modelo, uso, cuerpo }: Llamada): Promise<Response> {
+async function pieza(ll: Llamada): Promise<Response> {
+  const { s, cuerpo } = ll;
   const p = await leerProyecto(s, String(cuerpo.proyectoId ?? ""));
   const indice = Number(cuerpo.indice);
   const archivos = await leerArchivos(s, p.id);
@@ -366,20 +427,21 @@ async function pieza({ s, f, clave, modelo, uso, cuerpo }: Llamada): Promise<Res
   };
   const usuario = anonimizar([p.instrucciones, typeof cuerpo.indicacion === "string" ? `Para esta pieza: ${cuerpo.indicacion}` : ""].filter(Boolean).join("\n")).slice(0, MAX_INDICACION);
   const imagenes = await imagenesArchivos(s, [archivo], "high");
-  const r = await pedirModelo(f, clave, modelo, [
+  const r = await pedirIa(ll, [
     { role: "system", content: sistema(INSTRUCCIONES_PIEZA) },
     { role: "user", content: [{ type: "text", text: bloque("DATOS", datos) }, ...imagenes, { type: "text", text: bloque("USUARIO", usuario || "(sin indicación nueva)") }] },
-  ], ESQUEMA_PIEZA, uso, 1500);
+  ], ESQUEMA_PIEZA, 1500);
   const foto = { ...((r.datos.foto ?? {}) as object), tipo: "foto", archivo: objetivo.archivo };
   const sola = normalizarPlan({ piezas: [foto], estilo: ctx.estilo }, { ...ctx, formato: { ...formato, tipo: "publicacion", maxArchivos: 1 } });
   const nueva = revisarPlan(sola, { marca: p.marca, permitido: `${p.instrucciones ?? ""} ${String(cuerpo.indicacion ?? "")}` }, p.canal);
   if (!nueva.piezas[0]) throw new ErrorRrss("La IA no devolvió una pieza válida", 422);
   const plan: PlanEdicion = { ...actual, piezas: actual.piezas.map((x, i) => (i === indice ? nueva.piezas[0] : x)), avisos: [...new Set([...avisos, ...nueva.avisos])] };
   await patch(s, "rrss_proyectos", `id=eq.${p.id}`, { plan });
-  return json(200, { ok: true, accion: "pieza", indice, pieza: nueva.piezas[0], plan, avisos: plan.avisos, modelo });
+  return json(200, { ok: true, accion: "pieza", indice, pieza: nueva.piezas[0], plan, avisos: plan.avisos, modelo: r.modelo });
 }
 
-async function textos({ s, f, clave, modelo, uso, cuerpo }: Llamada): Promise<Response> {
+async function textos(ll: Llamada): Promise<Response> {
+  const { s, cuerpo } = ll;
   const p = await leerProyecto(s, String(cuerpo.proyectoId ?? ""));
   const archivos = await leerArchivos(s, p.id);
   const { formato, ctx } = contextoPlan(p, archivos);
@@ -394,20 +456,21 @@ async function textos({ s, f, clave, modelo, uso, cuerpo }: Llamada): Promise<Re
   };
   const usuario = anonimizar([p.instrucciones, typeof cuerpo.indicacion === "string" ? cuerpo.indicacion : ""].filter(Boolean).join("\n")).slice(0, MAX_INDICACION);
   const imagenes = await imagenesArchivos(s, archivos.slice(0, 6), "low");
-  const r = await pedirModelo(f, clave, modelo, [
+  const r = await pedirIa(ll, [
     { role: "system", content: sistema(INSTRUCCIONES_TEXTOS) },
     { role: "user", content: [{ type: "text", text: bloque("DATOS", datos) }, ...imagenes, { type: "text", text: bloque("USUARIO", usuario || "(sin instrucciones)") }] },
-  ], ESQUEMA_TEXTOS, uso, 1200);
+  ], ESQUEMA_TEXTOS, 1200);
   const bruto = (r.datos.textos ?? {}) as Record<string, unknown>;
   const base = normalizarPlan({ textos: bruto, piezas: [] }, ctx);
   const revisado = revisarPlan(base, { marca: p.marca, permitido: `${p.instrucciones ?? ""} ${String(cuerpo.indicacion ?? "")}` }, p.canal);
   await patch(s, "rrss_proyectos", `id=eq.${p.id}`, { textos: revisado.textos, ...(plan ? { plan: { ...plan, textos: revisado.textos } } : {}) });
-  return json(200, { ok: true, accion: "textos", textos: revisado.textos, avisos: [...new Set([...avisos, ...revisado.avisos])], modelo });
+  return json(200, { ok: true, accion: "textos", textos: revisado.textos, avisos: [...new Set([...avisos, ...revisado.avisos])], modelo: r.modelo });
 }
 
 const TIPOS_PROMOCION = ["plato", "vino", "menu", "evento", "ambiente", "equipo"] as const;
 
-async function ideas({ s, f, clave, modelo, uso, cuerpo }: Llamada): Promise<Response> {
+async function ideas(ll: Llamada): Promise<Response> {
+  const { s, cuerpo } = ll;
   const marca = cuerpo.marca === "touza" ? "touza" : cuerpo.marca === "casa-tomas" ? "casa-tomas" : null;
   if (!marca) throw new ErrorRrss("Marca no válida");
   const canal: Canal = esCanal(cuerpo.canal) ? cuerpo.canal : "instagram";
@@ -432,10 +495,10 @@ async function ideas({ s, f, clave, modelo, uso, cuerpo }: Llamada): Promise<Res
     promocionar: { que, plato_de_la_carta: plato, vino_de_la_carta: vino },
   };
   const usuario = [`Quiero promocionar: ${que}.`, detalle ? `Detalle: ${detalle}` : "", material ? `Material disponible: ${material}` : ""].filter(Boolean).join("\n");
-  const r = await pedirModelo(f, clave, modelo, [
+  const r = await pedirIa(ll, [
     { role: "system", content: sistema(INSTRUCCIONES_IDEAS) },
     { role: "user", content: `${bloque("DATOS", datos)}\n\n${bloque("USUARIO", usuario)}\n\nDevuelve 3 propuestas distintas entre sí.` },
-  ], ESQUEMA_IDEAS, uso, 5000);
+  ], ESQUEMA_IDEAS, 5000);
   const ctx: ContextoTexto = { marca, permitido: `${detalle} ${material}` };
   const lista = (Array.isArray(r.datos.ideas) ? r.datos.ideas : []).slice(0, 5).map((bruta) => {
     const i = bruta as Record<string, unknown>;
@@ -455,12 +518,12 @@ async function ideas({ s, f, clave, modelo, uso, cuerpo }: Llamada): Promise<Res
   const rr = await s.fetch(`${s.sb.url}/rest/v1/rrss_ideas?select=id`, {
     method: "POST",
     headers: cab(s, { "Content-Type": "application/json", Prefer: "return=representation" }),
-    body: JSON.stringify({ marca, canal, tipo, objetivo: { que, detalle, material, platoId: prom.platoId ?? null, vinoId: prom.vinoId ?? null }, propuestas: lista, modelo }),
+    body: JSON.stringify({ marca, canal, tipo, objetivo: { que, detalle, material, platoId: prom.platoId ?? null, vinoId: prom.vinoId ?? null }, propuestas: lista, modelo: r.modelo }),
     signal: AbortSignal.timeout(MS),
   });
   if (rr.ok) id = ((await rr.json().catch(() => [])) as Array<{ id?: string }>)?.[0]?.id ?? null;
   else avisos.push("No se pudieron guardar las ideas (se ven igual)");
-  return json(200, { ok: true, accion: "ideas", id, ideas: lista, preguntas, avisos: [...new Set(avisos)], modelo });
+  return json(200, { ok: true, accion: "ideas", id, ideas: lista, preguntas, avisos: [...new Set(avisos)], modelo: r.modelo });
 }
 
 async function transcribir({ s, f, clave, uso, cuerpo, modeloAudio }: Llamada & { modeloAudio: string }): Promise<Response> {
@@ -513,20 +576,25 @@ export async function manejarRrssIA(request: Request, deps: DependenciasRrssIA =
   const accion = cuerpo.accion as Accion;
   if (!ACCIONES.includes(accion)) return json(400, { ok: false, error: "Acción no válida" });
 
+  const leer = lectorEnv(env, !!deps.env);
   const clave = claveOpenAI("otros", (n) => env[n]);
-  if (!clave) return json(503, { ok: false, error: "Falta OPENAI_API_KEY en los secretos de Supabase", tipo: "ia_no_disponible" });
-  registrarSecreto(clave);
+  // Con Claude no hace falta la clave de OpenAI, salvo para transcribir (whisper sigue en OpenAI).
+  const claude = accion !== "transcribir" && conClaude(leer);
+  if (!clave && !claude) return json(503, { ok: false, error: "Falta OPENAI_API_KEY en los secretos de Supabase", tipo: "ia_no_disponible" });
+  if (clave) registrarSecreto(clave);
   const modelo = (env.RRSS_IA_MODEL ?? "").trim() || MODELO_POR_DEFECTO;
   const modeloAudio = (env.RRSS_TRANSCRIPCION_MODEL ?? "").trim() || MODELO_TRANSCRIPCION;
   const uso = new AcumuladorUso(FUNCION, accion === "transcribir" ? modeloAudio : modelo, accion === "transcribir" ? "otro" : "vision");
+  const usoClaude = acumuladorClaude(FUNCION, "vision", leer);
+  const depsIa: DependenciasIa = { env: leer, ...(deps.fetch ? { fetch: deps.fetch } : {}) };
   const registrar = deps.registrar ?? registrarUso;
   const t0 = Date.now();
   const proyecto = typeof cuerpo.proyectoId === "string" && ID.test(cuerpo.proyectoId) ? cuerpo.proyectoId : null;
   let reserva: number | null = null;
   let ok = false;
   try {
-    reserva = await reservar(s, accion, proyecto, uso.modelo);
-    const llamada: Llamada = { s, f, clave, modelo, uso, cuerpo };
+    reserva = await reservar(s, accion, proyecto, claude ? usoClaude.modelo : uso.modelo);
+    const llamada: Llamada = { s, f, clave, modelo, uso, cuerpo, usoClaude, depsIa };
     const r =
       accion === "proponer" ? await proponer(llamada)
       : accion === "pieza" ? await pieza(llamada)
@@ -537,12 +605,15 @@ export async function manejarRrssIA(request: Request, deps: DependenciasRrssIA =
     return r;
   } catch (e) {
     uso.marcarError();
+    usoClaude.marcarError();
     if (e instanceof ErrorRrss) return json(e.estado, { ok: false, error: e.message, ...e.extra });
     if (e instanceof ErrorOpenAI) return json(502, { ok: false, error: e.message, tipo: "ia_no_disponible" });
     const estado = (e as { estado?: number }).estado;
     return json(typeof estado === "number" ? estado : 502, { ok: false, error: sanear((e as Error)?.message ?? e) });
   } finally {
     await marcar(s, reserva, ok);
-    await registrar(uso, { disparador: proyecto ? `rrss:${proyecto}` : `usuario:${s.usuario}`, duracionMs: Date.now() - t0 });
+    const disparador = proyecto ? `rrss:${proyecto}` : `usuario:${s.usuario}`;
+    await registrar(uso, { disparador, duracionMs: Date.now() - t0 });
+    if (!usoClaude.vacio) await registrar(usoClaude, { disparador, duracionMs: Date.now() - t0 });
   }
 }

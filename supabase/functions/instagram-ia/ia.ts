@@ -51,13 +51,22 @@
  * errores de OpenAI con motivoErrorOpenAI(). Modelo gpt-5.6-luna (el de
  * chat-web), configurable con INSTAGRAM_IA_MODEL.
  *
+ * Claude (fase 2 IA, 17/12/2026): con IA_PROVEEDOR_INSTAGRAM_IA=anthropic
+ * (y ANTHROPIC_API_KEY) pedirModelo y describirFoto van por
+ * _shared/ia/cliente.ts (Sonnet 5.5 por defecto; IA_MODELO_INSTAGRAM_IA),
+ * mismos prompts y esquemas, imágenes por URL. El gasto de Claude va en su
+ * propia fila de ia_uso (proveedor anthropic). Sin interruptor, OpenAI.
+ *
  * Todo con el JWT del usuario y la clave pública (RLS de marketing), como el
  * resto de funciones de Instagram; nunca service_role (solo registrarUso,
  * que lo crea él, para escribir en ia_uso).
  */
 import { claveOpenAI } from "../_shared/clave-openai.ts";
 import { motivoErrorOpenAI } from "../_shared/error-openai.ts";
-import { AcumuladorUso, registrarUso, type OpcionesRegistro } from "../_shared/registrar-uso-ia.ts";
+import { AcumuladorUso, registrarUso, type OpcionesRegistro, type OperacionIa } from "../_shared/registrar-uso-ia.ts";
+import { acumuladorClaude, type DependenciasIa, generarJson, mensajesDesdeOpenAI } from "../_shared/ia/cliente.ts";
+import { claveAnthropic, proveedorDeFuncion } from "../_shared/ia/config.ts";
+import type { EsquemaJson } from "../_shared/ia/esquema.ts";
 import { json, jsonAuth, leerJson, opciones } from "../_shared/instagram/http.ts";
 import { registrarSecreto, registro, sanear } from "../_shared/instagram/secretos.ts";
 import { autorizarMarketing, type Sesion } from "../_shared/instagram/supabase.ts";
@@ -157,6 +166,11 @@ const NOMBRES_ENTORNO = [
   "INSTAGRAM_IA_VISION_MODEL",
   "INSTAGRAM_IA_CUPO_DIARIO",
   "INSTAGRAM_IA_CUPO_GLOBAL",
+  // Interruptor de Claude (fase 2 IA): proveedor, modelo, esfuerzo y clave.
+  "IA_PROVEEDOR_INSTAGRAM_IA",
+  "IA_MODELO_INSTAGRAM_IA",
+  "IA_ESFUERZO_INSTAGRAM_IA",
+  "ANTHROPIC_API_KEY",
   // Solo el ID (no secreto) de la cuenta de cada marca, para «Qué funciona».
   "IG_USER_ID",
   "IG_USER_ID_CASA_TOMAS",
@@ -438,6 +452,36 @@ export async function guardarSugerencia(s: Sesion, fila: Record<string, unknown>
 
 export class ErrorOpenAI extends Error {}
 
+/**
+ * Claude detrás del interruptor (fase 2 IA). Sin estas opciones, pedirModelo y
+ * describirFoto llaman siempre a OpenAI, como antes (rrss-ia las usa así).
+ */
+export interface OpcionesClaude {
+  /** Función del interruptor IA_PROVEEDOR_<FUNCION> (decide también modelo y clave). */
+  funcion: string;
+  /** Acumulador de Claude que registra la función (acumuladorClaude). */
+  acumulador?: AcumuladorUso;
+  deps?: DependenciasIa;
+}
+
+/** Opciones de Claude de instagram-ia con el entorno de la función (no Deno.env entero). */
+export function claudeDeInstagram(env: Record<string, string | undefined>, operacion: OperacionIa = "chat"): OpcionesClaude & { acumulador: AcumuladorUso } {
+  const lector = (n: string) => env[n];
+  return { funcion: FUNCION, acumulador: acumuladorClaude(FUNCION, operacion, lector), deps: { env: lector } };
+}
+
+/** ¿Interruptor en anthropic y clave de Anthropic? Entonces no hace falta la de OpenAI. */
+export function hayClaude(env: Record<string, string | undefined>): boolean {
+  const lector = (n: string) => env[n];
+  return proveedorDeFuncion(FUNCION, lector) === "anthropic" && !!claveAnthropic(FUNCION, lector);
+}
+
+/** Los fallos de Claude llegan al panel como los de OpenAI (502 con el motivo). */
+function comoErrorIA(e: unknown): never {
+  if (e instanceof ErrorOpenAI) throw e;
+  throw new ErrorOpenAI(`No se pudo hablar con la IA: ${sanear((e as Error)?.message ?? e)}`);
+}
+
 export type ParteMensaje = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string; detail: "low" | "high" | "auto" } };
 export type Mensaje = { role: "system" | "user" | "assistant"; content: string | ParteMensaje[] };
 
@@ -456,6 +500,33 @@ export async function pedirModelo(
   esquema: EsquemaJSON,
   uso: AcumuladorUso,
   maxTokens = 2000,
+  claude?: OpcionesClaude,
+): Promise<{ variantes: unknown[]; datos: Record<string, unknown>; bruto: string }> {
+  const conOpenAI = () => pedirModeloOpenAI(f, clave, modelo, mensajes, esquema, uso, maxTokens);
+  if (!claude) return conOpenAI();
+  return await generarJson({
+    funcion: claude.funcion,
+    ...mensajesDesdeOpenAI(mensajes),
+    esquema: esquema.schema as EsquemaJson,
+    openai: conOpenAI,
+    desdeClaude: (r) => {
+      const datos = (r.datos && typeof r.datos === "object" && !Array.isArray(r.datos) ? r.datos : {}) as Record<string, unknown>;
+      return { variantes: Array.isArray(datos.variantes) ? datos.variantes : [], datos, bruto: r.texto };
+    },
+    registro: { acumulador: claude.acumulador },
+    deps: claude.deps,
+  }).catch(comoErrorIA);
+}
+
+/** La llamada de siempre a Chat Completions. */
+async function pedirModeloOpenAI(
+  f: typeof fetch,
+  clave: string,
+  modelo: string,
+  mensajes: Mensaje[],
+  esquema: EsquemaJSON,
+  uso: AcumuladorUso,
+  maxTokens: number,
 ): Promise<{ variantes: unknown[]; datos: Record<string, unknown>; bruto: string }> {
   let res: Response;
   try {
@@ -548,7 +619,7 @@ export async function manejarIA(request: Request, deps: DependenciasIA = {}): Pr
   }
 
   const clave = claveOpenAI("otros", (n) => env[n]);
-  if (!clave) {
+  if (!clave && !hayClaude(env)) {
     return json(503, {
       ok: false,
       error: "Falta la clave de OpenAI en los secretos de Supabase (OPENAI_API_KEY), la misma que usan las otras funciones de IA.",
@@ -611,13 +682,16 @@ export async function manejarIA(request: Request, deps: DependenciasIA = {}): Pr
   const esTexto = e.accion === "sugerir_texto";
   const uso = new AcumuladorUso(FUNCION, modelo, "chat");
   const usoVision = new AcumuladorUso(FUNCION, modeloVision, "vision");
+  // Claude (interruptor en anthropic): sus propias filas de ia_uso.
+  const claude = claudeDeInstagram(env, "chat");
+  const claudeVision = claudeDeInstagram(env, "vision");
   const inicioMs = Date.now();
   const registrar = deps.registrar ?? registrarUso;
   try {
     // 1. La IA mira la foto (paso previo con el modelo de visión).
     let descripcion: DescripcionFoto | null = null;
     if (urlImagen) {
-      const d = await describirFoto(f, clave, modeloVision, urlImagen, e.marca, e.textos, usoVision, OPENAI);
+      const d = await describirFoto(f, clave, modeloVision, urlImagen, e.marca, e.textos, usoVision, OPENAI, claudeVision);
       descripcion = d.descripcion;
       if (!descripcion) avisos.push(`No se ha podido describir la foto (${d.error ?? "sin respuesta"}): la propuesta se basa solo en la imagen.`);
     }
@@ -680,7 +754,7 @@ export async function manejarIA(request: Request, deps: DependenciasIA = {}): Pr
     const descartadas: Array<{ motivos: string[] }> = [];
     let datosModelo: Record<string, unknown> = {};
     for (let intento = 0; intento < MAX_INTENTOS && buenas.length === 0; intento++) {
-      const { variantes, bruto, datos: d } = await pedirModelo(f, clave, modelo, mensajes, esquema, uso);
+      const { variantes, bruto, datos: d } = await pedirModelo(f, clave, modelo, mensajes, esquema, uso, undefined, claude);
       datosModelo = d;
       const revisadas = variantes
         .slice(0, VARIANTES)
@@ -796,5 +870,7 @@ export async function manejarIA(request: Request, deps: DependenciasIA = {}): Pr
     await registrar(uso, opciones);
     // La descripción de la foto (modelo de visión) va en su propia fila de ia_uso.
     if (!usoVision.vacio) await registrar(usoVision, opciones);
+    if (!claude.acumulador.vacio) await registrar(claude.acumulador, opciones);
+    if (!claudeVision.acumulador.vacio) await registrar(claudeVision.acumulador, opciones);
   }
 }

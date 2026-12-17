@@ -30,6 +30,11 @@
 // vive dentro de /espacios (ProtectedRoute.tsx exige esa sección para entrar
 // en la ruta) y procesar-factura exige 'view' (no 'edit') por la misma razón:
 // es el mismo nivel que ya exige el panel para entrar en la página.
+//
+// Claude (fase 2 IA, 17/12/2026): con IA_PROVEEDOR_PROCESAR_DIBUJO_PERIMETRO=
+// anthropic la llamada va por _shared/ia/cliente.ts (Sonnet 5.5 por defecto,
+// clave ANTHROPIC_API_KEY) con el mismo prompt (la primera línea como sistema,
+// el resto como mensaje) y su forma como esquema. Sin interruptor, OpenAI.
 // ---------------------------------------------------------------------------
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient as createClientBase } from "https://esm.sh/@supabase/supabase-js@2";
@@ -50,6 +55,18 @@ const corsHeaders = {
 };
 
 import { AcumuladorUso, registrarUso } from "../_shared/registrar-uso-ia.ts";
+import { acumuladorClaude, generarJson } from "../_shared/ia/cliente.ts";
+import { claveAnthropic, proveedorDeFuncion } from "../_shared/ia/config.ts";
+import { lista, objeto } from "../_shared/ia/esquema.ts";
+const FUNCION = "procesar-dibujo-perimetro";
+const numero = () => ({ type: "number" });
+/** Forma del JSON que pide el prompt (salida estructurada de Claude). */
+const ESQUEMA_CLAUDE = objeto({
+  walls: lista(objeto({ x1: numero(), y1: numero(), x2: numero(), y2: numero(), length: numero() })),
+  corners: lista(objeto({ x: numero(), y: numero() })),
+  perimeter: numero(),
+  area: numero(),
+});
 const OPENAI_KEY = Deno.env.get("OPENAI_API_KEY");
 const OPENAI_URL = "https://api.openai.com/v1/chat/completions";
 
@@ -172,9 +189,11 @@ serve(conAuditoriaDePeticion("procesar-dibujo-perimetro", createClientBase, asyn
 
   // Gasto de IA (Super Admin › Servicios › Costes): se anota en el finally, también si la llamada falla.
   const uso = new AcumuladorUso("procesar-dibujo-perimetro", MODEL, "chat");
+  const usoClaude = acumuladorClaude(FUNCION, "chat");
   const t0 = Date.now();
   try {
-    if (!OPENAI_KEY) {
+    const conClaude = proveedorDeFuncion(FUNCION) === "anthropic" && !!claveAnthropic(FUNCION);
+    if (!OPENAI_KEY && !conClaude) {
       throw new Error("OPENAI_API_KEY no configurada en los secrets de la función");
     }
 
@@ -224,72 +243,93 @@ Las coordenadas deben estar en metros. Intenta crear un perímetro cerrado y coh
 
     console.log(`[procesar-dibujo-perimetro] ${points.length} puntos · user ${auth.userId}`);
 
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 30000);
-    let response: Response;
-    try {
-      response = await fetch(OPENAI_URL, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${OPENAI_KEY}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model: MODEL,
-          max_completion_tokens: MAX_COMPLETION_TOKENS,
-          response_format: { type: "json_object" },
-          messages: [{ role: "user", content: prompt }],
-        }),
-        signal: controller.signal,
-      });
-    } finally {
-      clearTimeout(timeout);
-    }
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error("[procesar-dibujo-perimetro] OpenAI error:", response.status, errorText);
-      if (response.status === 429) {
-        return json({ error: "Límite de peticiones a OpenAI alcanzado, inténtalo de nuevo en unos segundos." });
+    // La llamada de siempre a OpenAI: el JSON leído, o la respuesta de error ya hecha.
+    // deno-lint-ignore no-explicit-any
+    const llamarOpenAI = async (): Promise<{ result: any } | { respuesta: Response }> => {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 30000);
+      let response: Response;
+      try {
+        response = await fetch(OPENAI_URL, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${OPENAI_KEY}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            model: MODEL,
+            max_completion_tokens: MAX_COMPLETION_TOKENS,
+            response_format: { type: "json_object" },
+            messages: [{ role: "user", content: prompt }],
+          }),
+          signal: controller.signal,
+        });
+      } finally {
+        clearTimeout(timeout);
       }
-      throw new Error(`OpenAI ${response.status}: ${errorText}`);
-    }
 
-    const data = await response.json();
-    uso.sumar(data.usage);
-    const choice = data.choices?.[0];
-    const content = choice?.message?.content || "";
-
-    // Truncamiento: la causa exacta del fallo que arregla este cambio. Si el
-    // modelo se queda sin presupuesto, la API responde 200 con
-    // `finish_reason: "length"` y `content` vacío. Antes eso caía en el
-    // genérico "No se pudo extraer JSON válido", que no decía nada y obligaba
-    // a diagnosticar a ciegas una llamada ya pagada. Ahora se nombra.
-    if (choice?.finish_reason === "length") {
-      const razonamiento = data.usage?.completion_tokens_details?.reasoning_tokens;
-      console.error(
-        `[procesar-dibujo-perimetro] Respuesta truncada: se agotaron los ${MAX_COMPLETION_TOKENS} tokens` +
-          (razonamiento ? ` (${razonamiento} en razonamiento interno)` : ""),
-      );
-      return json({
-        error:
-          "El modelo agotó el presupuesto de tokens antes de responder. Prueba con un dibujo más sencillo o avisa al administrador.",
-      });
-    }
-
-    // Extraer JSON de la respuesta (json_object ya lo garantiza casi siempre;
-    // se deja el fallback por si acaso, igual que hacía la versión anterior).
-    let result;
-    try {
-      result = JSON.parse(content);
-    } catch {
-      const jsonMatch = content.match(/\{[\s\S]*\}/);
-      if (jsonMatch) {
-        result = JSON.parse(jsonMatch[0]);
-      } else {
-        throw new Error("No se pudo extraer JSON válido de la respuesta");
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error("[procesar-dibujo-perimetro] OpenAI error:", response.status, errorText);
+        if (response.status === 429) {
+          return { respuesta: json({ error: "Límite de peticiones a OpenAI alcanzado, inténtalo de nuevo en unos segundos." }) };
+        }
+        throw new Error(`OpenAI ${response.status}: ${errorText}`);
       }
-    }
+
+      const data = await response.json();
+      uso.sumar(data.usage);
+      const choice = data.choices?.[0];
+      const content = choice?.message?.content || "";
+
+      // Truncamiento: la causa exacta del fallo que arregla este cambio. Si el
+      // modelo se queda sin presupuesto, la API responde 200 con
+      // `finish_reason: "length"` y `content` vacío. Antes eso caía en el
+      // genérico "No se pudo extraer JSON válido", que no decía nada y obligaba
+      // a diagnosticar a ciegas una llamada ya pagada. Ahora se nombra.
+      if (choice?.finish_reason === "length") {
+        const razonamiento = data.usage?.completion_tokens_details?.reasoning_tokens;
+        console.error(
+          `[procesar-dibujo-perimetro] Respuesta truncada: se agotaron los ${MAX_COMPLETION_TOKENS} tokens` +
+            (razonamiento ? ` (${razonamiento} en razonamiento interno)` : ""),
+        );
+        return {
+          respuesta: json({
+            error:
+              "El modelo agotó el presupuesto de tokens antes de responder. Prueba con un dibujo más sencillo o avisa al administrador.",
+          }),
+        };
+      }
+
+      // Extraer JSON de la respuesta (json_object ya lo garantiza casi siempre;
+      // se deja el fallback por si acaso, igual que hacía la versión anterior).
+      let result;
+      try {
+        result = JSON.parse(content);
+      } catch {
+        const jsonMatch = content.match(/\{[\s\S]*\}/);
+        if (jsonMatch) {
+          result = JSON.parse(jsonMatch[0]);
+        } else {
+          throw new Error("No se pudo extraer JSON válido de la respuesta");
+        }
+      }
+      return { result };
+    };
+
+    // Primera línea del prompt como sistema y el resto como mensaje (mismo texto).
+    const corte = prompt.indexOf("\n");
+    const salida = await generarJson({
+      funcion: FUNCION,
+      sistema: prompt.slice(0, corte).trim(),
+      mensajes: [{ role: "user", content: prompt.slice(corte + 1).trim() }],
+      esquema: ESQUEMA_CLAUDE,
+      openai: llamarOpenAI,
+      desdeClaude: (r) => ({ result: r.datos }),
+      registro: { acumulador: usoClaude },
+    });
+    if ("respuesta" in salida) return salida.respuesta;
+    const result = salida.result;
 
     if (!Array.isArray(result?.walls) || !Array.isArray(result?.corners)) {
       throw new Error("La respuesta de OpenAI no tiene el formato esperado (walls/corners)");
@@ -354,6 +394,6 @@ Las coordenadas deben estar en metros. Intenta crear un perímetro cerrado y coh
       error: error instanceof Error ? error.message : "Error processing drawing",
     });
   } finally {
-    await registrarUso(uso, { disparador: `usuario:${auth.userId}`, duracionMs: Date.now() - t0 });
+    await registrarUso([uso, usoClaude], { disparador: `usuario:${auth.userId}`, duracionMs: Date.now() - t0 });
   }
 }));

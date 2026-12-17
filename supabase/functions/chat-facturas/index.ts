@@ -7,6 +7,16 @@ import { datosIncidencia, modeloChat, motivoDeError, parametrosModelo, sinDuplic
 import { procesarPresupuesto } from "./adjuntar.ts";
 import { filasDeExcel } from "./excel.ts";
 import { MODELO_CONFIRMAR } from "./hoja.ts";
+import { acumuladorClaude } from "../_shared/ia/cliente.ts";
+import { crearPasoClaude } from "../_shared/ia/pasoChatClaude.ts";
+import { crearViaJsonClaude, envConfirmar } from "./viaClaude.ts";
+import { tipoDePresupuesto } from "./presupuesto.ts";
+
+/** ¿El adjunto es una hoja de cálculo (Excel/CSV)? Solo decide en qué acumulador de Claude va el gasto. */
+function esHojaDeCalculo(a: { nombre?: unknown; mime?: unknown }): boolean {
+  const t = tipoDePresupuesto(typeof a?.mime === "string" ? a.mime : "", typeof a?.nombre === "string" ? a.nombre : "");
+  return t === "excel" || t === "csv";
+}
 import { ejecutarConversacion, MAX_MENSAJES_HISTORIAL, type Traza, type TurnoHistorial } from "./bucle.ts";
 import { contextoDeAdjuntos, trazaParaPanel } from "./hilo.ts";
 import { clienteConAuditoria, conAuditoriaDePeticion, registrarHerramientaChat } from "../_shared/audit-client.ts";
@@ -131,6 +141,11 @@ serve(conAuditoriaDePeticion("chat-facturas", createClientBase, async (req) => {
     const usoEmbed = new AcumuladorUso("chat-facturas", "text-embedding-3-small", "embedding");
     // Confirmación de parejas de una tarifa (hoja.ts, modelo fijo y rápido).
     const usoConfirmar = new AcumuladorUso("chat-facturas", MODELO_CONFIRMAR, "chat");
+    // IA_PROVEEDOR_CHAT_FACTURAS=anthropic: lectura del presupuesto, columnas y confirmación
+    // con Claude (viaClaude.ts). Si el interruptor no está, no hay via y todo va por OpenAI.
+    const usoClaudeLectura = acumuladorClaude("chat-facturas", "vision");
+    const usoClaudeColumnas = acumuladorClaude("chat-facturas", "chat");
+    const usoClaudeConfirmar = acumuladorClaude("chat-facturas", "chat", envConfirmar());
     const inicioMs = Date.now();
     let preguntaActual = "";
     const trazaActual: Traza = { llamadas: [], herramientas: [] };
@@ -180,6 +195,11 @@ serve(conAuditoriaDePeticion("chat-facturas", createClientBase, async (req) => {
           alUsarChat: (u) => usoChat.sumar(u as never),
           alUsarEmbed: (u) => usoEmbed.sumar(u as never),
           alUsarConfirmar: (u) => usoConfirmar.sumar(u as never),
+          // PDF/foto: lectura del documento ("vision"); hojas de cálculo: solo columnasConIA ("chat").
+          ia: crearViaJsonClaude({
+            acumulador: esHojaDeCalculo(adjuntoPresupuesto) ? usoClaudeColumnas : usoClaudeLectura,
+          }),
+          iaConfirmar: crearViaJsonClaude({ acumulador: usoClaudeConfirmar, env: envConfirmar() }),
         });
         return json({ ...r, modelo, traza: { herramientas: [] } }, 200);
       }
@@ -250,6 +270,12 @@ serve(conAuditoriaDePeticion("chat-facturas", createClientBase, async (req) => {
         historial,
         modelo,
         respaldo: elegido.respaldo,
+        // IA_PROVEEDOR_CHAT_FACTURAS=anthropic: las rondas las contesta Claude (Opus 5.5 por defecto)
+        // con el mismo bucle y las mismas herramientas. Margen de 8.000 tokens para su razonamiento.
+        ia: (() => {
+          const paso = crearPasoClaude("chat-facturas", { margenRazonamiento: 8000 });
+          return paso ? { paso, acumulador: acumuladorClaude("chat-facturas", "chat") } : null;
+        })(),
         uso: {
           usosChat,
           usoEmbed,
@@ -303,7 +329,7 @@ serve(conAuditoriaDePeticion("chat-facturas", createClientBase, async (req) => {
       // lanza (ver _shared/registrar-uso-ia.ts), asi que no puede convertir una
       // respuesta buena en un 500. Se reutiliza el cliente de service role que
       // ya existe en lugar de crear otro.
-      await registrarUso([...usosChat, usoEmbed, usoConfirmar], {
+      await registrarUso([...usosChat, usoEmbed, usoConfirmar, usoClaudeLectura, usoClaudeColumnas, usoClaudeConfirmar], {
         disparador: `usuario:${user.id}`,
         duracionMs: Date.now() - inicioMs,
         cliente: supabase,

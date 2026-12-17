@@ -11,6 +11,7 @@ import {
   conversarConHerramientas,
   type DependenciasIa,
   generarJson,
+  fuentesDe,
   generarTexto,
   MODELO_BUSQUEDA_WEB_CLAUDE,
   mensajesDesdeOpenAI,
@@ -466,4 +467,109 @@ Deno.test("herramientas: búsqueda web junto a las herramientas propias", async 
   assertEquals(b.model, MODELO_SONNET);
   assertEquals(b.tools.map((t: Json) => t.name), ["buscar_facturas", "web_search"]);
   assert(!("format" in b.output_config));
+});
+
+// ─── Fuentes de la búsqueda web ─────────────────────────────────────────────
+
+const resultado = (url: string) => ({ type: "web_search_result", url, title: url, encrypted_content: "x", page_age: null });
+const cita = (url: string) => ({ type: "web_search_result_location", url, title: url, cited_text: "98 puntos", encrypted_index: "i" });
+
+const RESPUESTA_CON_FUENTES = mensaje({
+  model: MODELO_OPUS,
+  content: [
+    { type: "server_tool_use", id: "srvtoolu_1", name: "web_search", input: { query: "Parker" } },
+    { type: "web_search_tool_result", tool_use_id: "srvtoolu_1", content: [resultado("https://www.robertparker.com/a"), resultado("https://tienda.es/b")] },
+    { type: "server_tool_use", id: "srvtoolu_2", name: "web_search", input: { query: "Parker 2" } },
+    // Búsqueda fallida: content es un objeto de error, no una lista.
+    { type: "web_search_tool_result", tool_use_id: "srvtoolu_2", content: { type: "web_search_tool_result_error", error_code: "max_uses_exceeded" } },
+    { type: "text", text: '{"puntos": 98', citations: [cita("https://www.robertparker.com/a"), cita("https://otra.com/c")] },
+    { type: "text", text: "}", citations: null },
+  ],
+  usage: { input_tokens: 5000, output_tokens: 300, server_tool_use: { web_search_requests: 2, web_fetch_requests: 0 } },
+});
+
+Deno.test("fuentes: URLs únicas y en orden de resultados y citas; error de búsqueda ignorado", () => {
+  // deno-lint-ignore no-explicit-any
+  assertEquals(fuentesDe(RESPUESTA_CON_FUENTES.content as any), [
+    "https://www.robertparker.com/a",
+    "https://tienda.es/b",
+    "https://otra.com/c",
+  ]);
+  // deno-lint-ignore no-explicit-any
+  assertEquals(fuentesDe([{ type: "text", text: "hola" }] as any), []);
+});
+
+Deno.test("fuentes: generarJson las devuelve, también las de antes de un pause_turn", async () => {
+  const pausa = mensaje({
+    stop_reason: "pause_turn",
+    content: [
+      { type: "server_tool_use", id: "srvtoolu_0", name: "web_search", input: { query: "q" } },
+      { type: "web_search_tool_result", tool_use_id: "srvtoolu_0", content: [resultado("https://primera.es/x"), resultado("https://tienda.es/b")] },
+    ],
+    usage: { input_tokens: 10, output_tokens: 5, server_tool_use: { web_search_requests: 1, web_fetch_requests: 0 } },
+  });
+  const m = montar({ ...CLAVE, IA_PROVEEDOR_EXTRAER_VINO_FOTO: "anthropic" }, [{ status: 200, cuerpo: pausa }, { status: 200, cuerpo: RESPUESTA_CON_FUENTES }]);
+  const r = await generarJson<unknown>({
+    funcion: "extraer-vino-foto",
+    sistema: "s",
+    mensajes: [{ role: "user", content: "u" }],
+    busquedaWeb: {},
+    openai: m.openai,
+    desdeClaude: (x) => ({ datos: x.datos, fuentes: x.fuentes }),
+    deps: m.deps,
+  });
+  assertEquals(r, {
+    datos: { puntos: 98 },
+    fuentes: ["https://primera.es/x", "https://tienda.es/b", "https://www.robertparker.com/a", "https://otra.com/c"],
+  });
+});
+
+Deno.test("fuentes: [] sin búsqueda (generarTexto y conversación)", async () => {
+  const m = montar({ ...CLAVE, IA_PROVEEDOR_EXTRAER_VINO_FOTO: "anthropic" }, [{ status: 200, cuerpo: mensaje() }]);
+  const r = await generarTexto<string>({
+    funcion: "extraer-vino-foto",
+    sistema: "s",
+    mensajes: [{ role: "user", content: "u" }],
+    openai: m.openai,
+    desdeClaude: (x) => JSON.stringify(x.fuentes),
+    deps: m.deps,
+  });
+  assertEquals(JSON.parse(r), []);
+  const m2 = montar({ ...CLAVE, IA_PROVEEDOR_CHAT_FACTURAS: "anthropic" }, [{ status: 200, cuerpo: TURNO_HERRAMIENTAS }, { status: 200, cuerpo: TURNO_FINAL }]);
+  const r2 = await conversarConHerramientas({
+    funcion: "chat-facturas",
+    sistema: "s",
+    mensajes: [{ role: "user", content: "u" }],
+    herramientas: HERRAMIENTAS,
+    ejecutar: () => Promise.resolve(1),
+    openai: m2.openai,
+    desdeClaude: (x) => JSON.stringify(x.fuentes),
+    deps: m2.deps,
+  });
+  assertEquals(JSON.parse(r2), []);
+});
+
+Deno.test("fuentes: la conversación junta las de todas las vueltas", async () => {
+  const conBusqueda = mensaje({
+    stop_reason: "tool_use",
+    content: [
+      { type: "server_tool_use", id: "srvtoolu_1", name: "web_search", input: { query: "q" } },
+      { type: "web_search_tool_result", tool_use_id: "srvtoolu_1", content: [resultado("https://a.es/1")] },
+      { type: "tool_use", id: "toolu_1", name: "buscar_facturas", input: { proveedor: "Makro" } },
+    ],
+  });
+  const final = mensaje({ content: [{ type: "text", text: "Listo", citations: [cita("https://b.es/2"), cita("https://a.es/1")] }] });
+  const m = montar({ ...CLAVE, IA_PROVEEDOR_CHAT_WEB: "anthropic" }, [{ status: 200, cuerpo: conBusqueda }, { status: 200, cuerpo: final }]);
+  const r = await conversarConHerramientas({
+    funcion: "chat-web",
+    sistema: "s",
+    mensajes: [{ role: "user", content: "u" }],
+    herramientas: [HERRAMIENTAS[0]],
+    busquedaWeb: { maxUsos: 1 },
+    ejecutar: () => Promise.resolve(null),
+    openai: m.openai,
+    desdeClaude: (x) => JSON.stringify(x.fuentes),
+    deps: m.deps,
+  });
+  assertEquals(JSON.parse(r), ["https://a.es/1", "https://b.es/2"]);
 });

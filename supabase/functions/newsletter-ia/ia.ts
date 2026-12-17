@@ -19,6 +19,11 @@
  * gpt-5.6-luna) y gasto registrado en «Gasto IA» (AcumuladorUso + registrarUso
  * en el finally, ver _shared/ENGANCHE-REGISTRO-IA.md). El tope diario lo
  * cuenta la tabla newsletter_ia_peticiones (migración 20261122153700).
+ *
+ * Claude (17/12/2026, fase 2): con IA_PROVEEDOR_NEWSLETTER_IA=anthropic y
+ * ANTHROPIC_API_KEY, cada `pedir` va por Claude (Haiku 5.5 salvo
+ * IA_MODELO_NEWSLETTER_IA) con el mismo prompt y esquema (pedirPropuesta); no
+ * hace falta la clave de OpenAI. Sin el interruptor, todo igual que antes.
  */
 import { claveOpenAI } from "../_shared/clave-openai.ts";
 import { motivoErrorOpenAI } from "../_shared/error-openai.ts";
@@ -28,6 +33,9 @@ import { json, jsonAuth, leerJson, opciones } from "../_shared/instagram/http.ts
 import { registrarSecreto, sanear } from "../_shared/instagram/secretos.ts";
 import { autorizarMarketing, type Sesion } from "../_shared/instagram/supabase.ts";
 import { esTipoNewsletter, textoPlanoDeBloques, urlHttpsSegura, validarBloques, type TipoNewsletter } from "../_shared/newsletter/bloques.ts";
+import { acumuladorClaude, type DependenciasIa, generarJson, separarSistema } from "../_shared/ia/cliente.ts";
+import { claveAnthropic, envDeDeno, type LectorEnv, proveedorDeFuncion } from "../_shared/ia/config.ts";
+import type { EsquemaJson } from "../_shared/ia/esquema.ts";
 import { ESQUEMA, SISTEMA, TONOS, mensajeUsuario, type Tono } from "./prompts.ts";
 import { ErrorPropuesta, normalizarPropuesta } from "./normalizar.ts";
 
@@ -184,6 +192,62 @@ async function pedir(f: typeof fetch, clave: string, modelo: string, mensajes: M
   }
 }
 
+/**
+ * `type: ["string", "null"]` → `anyOf` (la forma que seguro admiten las
+ * salidas estructuradas de Claude). No muta el original.
+ */
+export function sinTiposEnLista(esquema: unknown): unknown {
+  if (Array.isArray(esquema)) return esquema.map(sinTiposEnLista);
+  if (!esquema || typeof esquema !== "object") return esquema;
+  const salida: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(esquema as Record<string, unknown>)) salida[k] = sinTiposEnLista(v);
+  if (Array.isArray(salida.type)) {
+    const tipos = salida.type as string[];
+    delete salida.type;
+    salida.anyOf = tipos.map((t) => ({ type: t }));
+  }
+  return salida;
+}
+
+/** Lector de secretos para el cliente común: el `env` inyectado y, si no lo hay (producción), Deno. */
+export function lectorEnv(env: Record<string, string | undefined>, inyectado: boolean): LectorEnv {
+  return (n) => env[n] ?? (inyectado ? undefined : envDeDeno(n));
+}
+
+/** La función va con Claude y hay clave de Anthropic (no hace falta la de OpenAI). */
+export function conClaude(leer: LectorEnv): boolean {
+  return proveedorDeFuncion(FUNCION, leer) === "anthropic" && !!claveAnthropic(FUNCION, leer);
+}
+
+/**
+ * `pedir` de siempre (OpenAI) envuelto en generarJson: con el interruptor en
+ * anthropic, Claude con el mismo historial y esquema, y devuelve la misma
+ * forma { datos, bruto }. Los fallos de Claude salen como ErrorOpenAI (502
+ * «ia_no_disponible», igual que los de OpenAI).
+ */
+export async function pedirPropuesta(
+  p: { f: typeof fetch; clave: string; modelo: string; mensajes: Mensaje[]; uso: AcumuladorUso; usoClaude: AcumuladorUso },
+  deps?: DependenciasIa,
+): Promise<{ datos: unknown; bruto: string; modelo: string }> {
+  try {
+    return await generarJson({
+      funcion: FUNCION,
+      ...separarSistema(p.mensajes),
+      esquema: sinTiposEnLista(ESQUEMA.schema) as EsquemaJson,
+      openai: async () => {
+        if (!p.clave) throw new ErrorOpenAI("Falta OPENAI_API_KEY en los secretos de Supabase");
+        return { ...(await pedir(p.f, p.clave, p.modelo, p.mensajes, p.uso)), modelo: p.modelo };
+      },
+      desdeClaude: (r) => ({ datos: r.datos, bruto: r.texto, modelo: r.modelo }),
+      registro: { acumulador: p.usoClaude },
+      deps,
+    });
+  } catch (e) {
+    if (e instanceof ErrorOpenAI) throw e;
+    throw new ErrorOpenAI(sanear((e as Error)?.message ?? e));
+  }
+}
+
 // ── Manejador ───────────────────────────────────────────────────────────────
 
 export async function manejarNewsletterIA(request: Request, deps: DependenciasNewsletterIA = {}): Promise<Response> {
@@ -204,19 +268,22 @@ export async function manejarNewsletterIA(request: Request, deps: DependenciasNe
     return json((e as ErrorNewsletterIA).estado ?? 400, { ok: false, error: (e as Error).message });
   }
 
+  const leer = lectorEnv(env, !!deps.env);
   const clave = claveOpenAI("otros", (n) => env[n]);
-  if (!clave) return json(503, { ok: false, error: "Falta OPENAI_API_KEY en los secretos de Supabase", tipo: "ia_no_disponible" });
-  registrarSecreto(clave);
+  if (!clave && !conClaude(leer)) return json(503, { ok: false, error: "Falta OPENAI_API_KEY en los secretos de Supabase", tipo: "ia_no_disponible" });
+  if (clave) registrarSecreto(clave);
   const porDefecto = (env.NEWSLETTER_IA_MODEL ?? "").trim() || MODELO_POR_DEFECTO;
   const modelo = await modeloDeFuncion(FUNCION, porDefecto, { cliente: deps.clienteModelos ?? null });
 
   const uso = new AcumuladorUso(FUNCION, modelo, "chat");
+  const usoClaude = acumuladorClaude(FUNCION, "chat", leer);
+  const depsIa: DependenciasIa = { env: leer, ...(deps.fetch ? { fetch: deps.fetch } : {}) };
   const registrar = deps.registrar ?? registrarUso;
   const t0 = Date.now();
   let reserva: number | null = null;
   let ok = false;
   try {
-    reserva = await reservar(s, modelo);
+    reserva = await reservar(s, conClaude(leer) ? usoClaude.modelo : modelo);
     const fuente = [entrada.descripcion, entrada.base ? `${entrada.base.titulo} ${textoPlanoDeBloques(entrada.base.bloques as never)}` : ""].join(" ");
     const mensajes: Mensaje[] = [
       { role: "system", content: SISTEMA },
@@ -224,11 +291,11 @@ export async function manejarNewsletterIA(request: Request, deps: DependenciasNe
     ];
     let ultimoError = "";
     for (let intento = 0; intento < MAX_INTENTOS; intento++) {
-      const { datos, bruto } = await pedir(f, clave, modelo, mensajes, uso);
+      const { datos, bruto, modelo: usado } = await pedirPropuesta({ f, clave, modelo, mensajes, uso, usoClaude }, depsIa);
       try {
         const { propuesta, avisos } = normalizarPropuesta(datos, { fuente, imagenes: entrada.imagenes, tipoPedido: entrada.tipo });
         ok = true;
-        return json(200, { ok: true, propuesta, avisos, modelo });
+        return json(200, { ok: true, propuesta, avisos, modelo: usado });
       } catch (e) {
         if (!(e instanceof ErrorPropuesta)) throw e;
         ultimoError = e.message;
@@ -239,11 +306,13 @@ export async function manejarNewsletterIA(request: Request, deps: DependenciasNe
     return json(502, { ok: false, error: `${ultimoError}. Vuelve a intentarlo o cambia la descripción.`, tipo: "propuesta_no_valida" });
   } catch (e) {
     uso.marcarError();
+    usoClaude.marcarError();
     if (e instanceof ErrorNewsletterIA) return json(e.estado, { ok: false, error: e.message });
     if (e instanceof ErrorOpenAI) return json(502, { ok: false, error: e.message, tipo: "ia_no_disponible" });
     return json(502, { ok: false, error: sanear((e as Error)?.message ?? e) });
   } finally {
     await marcar(s, reserva, ok);
     await registrar(uso, { disparador: `usuario:${s.usuario}`, duracionMs: Date.now() - t0 });
+    if (!usoClaude.vacio) await registrar(usoClaude, { disparador: `usuario:${s.usuario}`, duracionMs: Date.now() - t0 });
   }
 }

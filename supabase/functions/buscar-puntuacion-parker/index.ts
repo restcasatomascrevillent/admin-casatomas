@@ -23,6 +23,12 @@
 // - Auth: verify_jwt (config.toml) + «Editar» en gestor_carta, como
 //   extraer-vino-foto (con solo «Ver» no se gasta IA).
 // - Clave del proceso «vinos»: OPENAI_API_KEY_VINOS (si falta, OPENAI_API_KEY).
+// - Claude (fase 2 IA, 17/12/2026): con IA_PROVEEDOR_BUSCAR_PUNTUACION_PARKER=
+//   anthropic la búsqueda va por _shared/ia/cliente.ts (Opus 5.5 por defecto,
+//   clave ANTHROPIC_API_KEY_VINOS o ANTHROPIC_API_KEY) con la herramienta
+//   web_search de Claude (máx. 5 búsquedas, 90 s) y el mismo prompt; el JSON
+//   sale del texto. Los sitios consultados salen de r.fuentes (resultados de
+//   búsqueda y citas), igual que los de OpenAI, para la regla de «verificada».
 //
 // Body: { vino_id?, nombre, bodega?, cuvee?, denominacion_origen?, anada: number|null,
 //         sin_anada?: boolean, forzar?: boolean, puntuacion_etiqueta?: {puntos, entidad, anada} }
@@ -48,6 +54,8 @@ import {
   type ResultadoParker,
   type SolicitudParker,
 } from "../_shared/parker.ts";
+import { acumuladorBusquedasClaude, acumuladorClaude, generarJson } from "../_shared/ia/cliente.ts";
+import { claveAnthropic, proveedorDeFuncion } from "../_shared/ia/config.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -61,11 +69,15 @@ const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
 const OPENAI_RESPONSES_URL = "https://api.openai.com/v1/responses";
 const MODELO = (Deno.env.get("PARKER_BUSQUEDA_MODELO") ?? "").trim() || "gpt-4.1";
 const BUSQUEDA_MS = 45_000;
+const BUSQUEDA_CLAUDE_MS = 90_000;
+const BUSQUEDAS_CLAUDE = 5;
 const PAGINA_MS = 8_000;
 const PAGINA_MAX_BYTES = 1_500_000;
 // Como extraer-vino-foto: la tarifa por llamada de búsqueda va como «modelo» aparte.
 const MODELO_LLAMADA_BUSQUEDA = "openai-web-search-call";
 const TOKENS_POR_LLAMADA_BUSQUEDA = 1000;
+
+type Busqueda = { raw: Record<string, unknown> | null; hosts: Set<string> } | { respuesta: Response };
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
@@ -157,6 +169,16 @@ function fichaSolicitud(p: SolicitudParker & { cuvee?: string | null; denominaci
     p.sin_anada ? "Añada: sin añada (NV); vale solo la edición/saca del nombre" : `Añada: ${p.anada}`,
     ...(etiqueta ? [`En la etiqueta se lee: ${etiqueta} (compruébalo: puede ser de otra entidad o de otra añada)`] : []),
   ].join("\n");
+}
+
+/** Hosts de las URLs consultadas o citadas por Claude (RespuestaClaude.fuentes). */
+export function hostsDeFuentes(fuentes: ReadonlyArray<string> | undefined): Set<string> {
+  const hosts = new Set<string>();
+  for (const f of fuentes ?? []) {
+    const h = hostDe(f);
+    if (h) hosts.add(h);
+  }
+  return hosts;
 }
 
 /** JSON de la respuesta de la Responses API + hosts realmente consultados o citados. */
@@ -325,7 +347,8 @@ serve(conAuditoriaDePeticion(FUNCION, createClientBase, async (req) => {
     if (cache) return json({ ok: true, desde_cache: true, resultado: cache });
   }
 
-  if (!OPENAI_KEY) return json({ ok: false, error: "OPENAI_API_KEY no configurada" }, 500);
+  const conClaude = proveedorDeFuncion(FUNCION) === "anthropic" && !!claveAnthropic(FUNCION);
+  if (!OPENAI_KEY && !conClaude) return json({ ok: false, error: "OPENAI_API_KEY no configurada" }, 500);
 
   const etiqueta = (() => {
     const e = payload.puntuacion_etiqueta as Record<string, unknown> | undefined;
@@ -335,9 +358,12 @@ serve(conAuditoriaDePeticion(FUNCION, createClientBase, async (req) => {
 
   const uso = new AcumuladorUso(FUNCION, MODELO, "chat");
   const usoLlamadas = new AcumuladorUso(FUNCION, MODELO_LLAMADA_BUSQUEDA, "otro");
+  const usoClaude = acumuladorClaude(FUNCION, "chat");
+  const usoBusquedasClaude = acumuladorBusquedasClaude(FUNCION);
   const inicioMs = Date.now();
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), BUSQUEDA_MS);
+  const sinFormato = `${fichaSolicitud(solicitud, etiqueta)}\n\nDevuelve SOLO un objeto JSON con las claves ${SCHEMA.schema.required.join(", ")}.`;
   const llamar = (conFormato: boolean) =>
     fetch(OPENAI_RESPONSES_URL, {
       method: "POST",
@@ -353,16 +379,15 @@ serve(conAuditoriaDePeticion(FUNCION, createClientBase, async (req) => {
           { role: "system", content: promptBusqueda() },
           {
             role: "user",
-            content: conFormato
-              ? fichaSolicitud(solicitud, etiqueta)
-              : `${fichaSolicitud(solicitud, etiqueta)}\n\nDevuelve SOLO un objeto JSON con las claves ${SCHEMA.schema.required.join(", ")}.`,
+            content: conFormato ? fichaSolicitud(solicitud, etiqueta) : sinFormato,
           },
         ],
       }),
       signal: controller.signal,
     });
 
-  try {
+  // La búsqueda de siempre con OpenAI: el JSON y los hosts consultados, o la respuesta de error.
+  const buscarConOpenAI = async (): Promise<Busqueda> => {
     let res = await llamar(true);
     if (res.status === 400) {
       uso.sumar(null);
@@ -375,7 +400,7 @@ serve(conAuditoriaDePeticion(FUNCION, createClientBase, async (req) => {
       const err = await res.text();
       console.error(`[${FUNCION}] OpenAI ${res.status}: ${err.slice(0, 300)}`);
       const motivo = motivoErrorOpenAI(res.status, err);
-      return json({ ok: false, error: motivo, resultado: resultadoSinPuntos(solicitud, "fallida", "busqueda_fallida", hoy, motivo) }, 502);
+      return { respuesta: json({ ok: false, error: motivo, resultado: resultadoSinPuntos(solicitud, "fallida", "busqueda_fallida", hoy, motivo) }, 502) };
     }
     const data = await res.json();
     uso.sumar(data?.usage);
@@ -384,6 +409,26 @@ serve(conAuditoriaDePeticion(FUNCION, createClientBase, async (req) => {
       usoLlamadas.sumar({ input_tokens: llamadas * TOKENS_POR_LLAMADA_BUSQUEDA, output_tokens: 0 });
       usoLlamadas.llamadas += llamadas - 1;
     }
+    return { raw, hosts };
+  };
+
+  try {
+    const busqueda = await generarJson<Busqueda>({
+      funcion: FUNCION,
+      sistema: promptBusqueda(),
+      mensajes: [{ role: "user", content: sinFormato }],
+      busquedaWeb: { maxUsos: BUSQUEDAS_CLAUDE },
+      openai: buscarConOpenAI,
+      // Hosts consultados o citados por Claude, como los de OpenAI en leerRespuesta.
+      desdeClaude: (r) => ({
+        raw: r.datos && typeof r.datos === "object" && !Array.isArray(r.datos) ? (r.datos as Record<string, unknown>) : null,
+        hosts: hostsDeFuentes(r.fuentes),
+      }),
+      registro: { acumulador: usoClaude, acumuladorBusquedas: usoBusquedasClaude },
+      deps: { timeoutMs: BUSQUEDA_CLAUDE_MS },
+    });
+    if ("respuesta" in busqueda) return busqueda.respuesta;
+    const { raw, hosts } = busqueda;
     let resultado = validarResultado(raw, solicitud, hosts, hoy);
     if (resultado.estado === "revision" && resultado.motivo === null && resultado.fuente_url) {
       const pagina = await textoPagina(resultado.fuente_url);
@@ -398,6 +443,6 @@ serve(conAuditoriaDePeticion(FUNCION, createClientBase, async (req) => {
     return json({ ok: false, error: motivo, resultado: resultadoSinPuntos(solicitud, "fallida", "busqueda_fallida", hoy, motivo) }, 500);
   } finally {
     clearTimeout(timeout);
-    await registrarUso([uso, usoLlamadas], { disparador: `usuario:${permiso.userId}`, duracionMs: Date.now() - inicioMs });
+    await registrarUso([uso, usoLlamadas, usoClaude, usoBusquedasClaude], { disparador: `usuario:${permiso.userId}`, duracionMs: Date.now() - inicioMs });
   }
 }));

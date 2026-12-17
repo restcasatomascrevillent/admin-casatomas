@@ -61,7 +61,47 @@ export interface UsoLlamada {
   // deno-lint-ignore no-explicit-any
   usage: any;
   duracionMs: number;
+  /** Quién atendió la llamada. Sin el campo, OpenAI (como siempre). El `usage` de Claude va en su dialecto. */
+  proveedor?: "openai" | "anthropic";
+  /** La llamada a Claude acabó mal (el gasto se registra igual, con estado «error»). */
+  error?: boolean;
 }
+
+/**
+ * Lo que gastó Claude en una llamada de visión/texto (ruta del interruptor
+ * IA_PROVEEDOR_<FUNCION>=anthropic, ver ia.ts). El cliente lo suma a su `uso`
+ * (coste por pieza en ocr_trabajos) y lo pasa a `alUsar` (fila de ia_uso).
+ */
+export interface GastoClaude {
+  modelo: string;
+  /** usage en el dialecto de Anthropic (input_tokens sin caché, cache_read/creation aparte). */
+  usage: {
+    input_tokens: number;
+    output_tokens: number;
+    cache_read_input_tokens: number;
+    cache_creation_input_tokens: number;
+  };
+  llamadas: number;
+  costeUsd: number;
+  error: boolean;
+  duracionMs: number;
+}
+
+/** Una llamada de visión/texto que puede ir por Claude (ia.ts). */
+export interface PeticionVisionIa {
+  etapa: EtapaOcr;
+  // deno-lint-ignore no-explicit-any
+  mensajes: any[];
+  /** El `json_schema` de OpenAI tal cual ({ name, strict, schema }). */
+  esquema: unknown;
+  maxTokens: number;
+  /** El código de siempre (OpenAI), sin tocar. */
+  openai: () => Promise<unknown>;
+  anotarClaude: (g: GastoClaude) => void;
+}
+
+/** Envoltura que decide el proveedor de cada llamada de visión/texto (ia.ts). */
+export type ViaIaOcr = (p: PeticionVisionIa) => Promise<unknown>;
 
 export interface DependenciasOpenAI {
   apiKey: string;
@@ -74,6 +114,12 @@ export interface DependenciasOpenAI {
    * romper la lectura: va envuelto en try/catch y no se espera.
    */
   alUsar?: (u: UsoLlamada) => void;
+  /**
+   * Interruptor OpenAI/Claude de las llamadas de visión/texto (ia.ts:
+   * crearViaIaOcr). Sin él, todo va por OpenAI exactamente como siempre.
+   * Los embeddings van SIEMPRE por OpenAI.
+   */
+  ia?: ViaIaOcr;
 }
 
 // deno-lint-ignore no-explicit-any
@@ -135,6 +181,40 @@ export function crearClienteOpenAI(deps: DependenciasOpenAI): ClienteOpenAI {
     uso.costeUsd = Math.round((uso.costeUsd + costeUsd(cfg, json?.usage)) * 1e6) / 1e6;
   };
 
+  /** Lo que gastó Claude: mismo `uso` (coste por pieza) y su fila en ia_uso. */
+  const anotarClaudeEn = (etapa: EtapaOcr) => (g: GastoClaude) => {
+    if (deps.alUsar) {
+      try {
+        deps.alUsar({
+          etapa,
+          operacion: "vision",
+          modelo: g.modelo,
+          usage: g.usage,
+          duracionMs: g.duracionMs,
+          proveedor: "anthropic",
+          error: g.error,
+        });
+      } catch (e) {
+        console.error("[ia-uso] no se pudo anotar la llamada:", e);
+      }
+    }
+    uso.llamadas += g.llamadas;
+    uso.tokensEntrada += g.usage.input_tokens + g.usage.cache_read_input_tokens + g.usage.cache_creation_input_tokens;
+    uso.tokensSalida += g.usage.output_tokens;
+    uso.costeUsd = Math.round((uso.costeUsd + g.costeUsd) * 1e6) / 1e6;
+  };
+
+  /** Por Claude si hay envoltura `ia` (y su interruptor lo pide); si no, `openai()` tal cual. */
+  const porIa = (
+    etapa: EtapaOcr,
+    // deno-lint-ignore no-explicit-any
+    mensajes: any[],
+    esquema: unknown,
+    maxTokens: number,
+    openai: () => Promise<unknown>,
+  ): Promise<unknown> =>
+    deps.ia ? deps.ia({ etapa, mensajes, esquema, maxTokens, openai, anotarClaude: anotarClaudeEn(etapa) }) : openai();
+
   /** POST con hasta 2 reintentos ante 429/500/502/503 (límite de tokens por
    *  minuto al leer varias páginas en paralelo). Espera lo que pida la API,
    *  con techo de 8 s: el reloj del worker es de 150 s. */
@@ -151,7 +231,13 @@ export function crearClienteOpenAI(deps: DependenciasOpenAI): ClienteOpenAI {
   }
 
   // deno-lint-ignore no-explicit-any
-  async function llamarVision(mensajes: any[], esquema?: unknown, maxTokens?: number, etapa: EtapaOcr = "lectura"): Promise<unknown> {
+  function llamarVision(mensajes: any[], esquema?: unknown, maxTokens?: number, etapa: EtapaOcr = "lectura"): Promise<unknown> {
+    return porIa(etapa, mensajes, esquema ?? DOCUMENTO_JSON_SCHEMA, maxTokens ?? cfg.maxTokensExtraccion, () =>
+      llamarVisionOpenAI(mensajes, esquema, maxTokens, etapa));
+  }
+
+  // deno-lint-ignore no-explicit-any
+  async function llamarVisionOpenAI(mensajes: any[], esquema?: unknown, maxTokens?: number, etapa: EtapaOcr = "lectura"): Promise<unknown> {
     const t0 = Date.now();
     const res = await postConReintento(`${OPENAI}/chat/completions`, JSON.stringify({
         model: cfg.modelo,
@@ -194,29 +280,32 @@ export function crearClienteOpenAI(deps: DependenciasOpenAI): ClienteOpenAI {
    * subida que por lo demas ha ido bien.
    */
   async function verificarPie(bloque: BloqueContenido): Promise<VerificacionPie | null> {
-    const t0 = Date.now();
     try {
-      const resp = await postConReintento(`${OPENAI}/chat/completions`, JSON.stringify({
-        model: cfg.modelo,
-        max_completion_tokens: cfg.maxTokensPie,
-        response_format: { type: "json_schema", json_schema: VERIFICACION_PIE_SCHEMA },
-        messages: [
-          { role: "system", content: PIE_SYSTEM_PROMPT },
-          { role: "user", content: [bloque, { type: "text", text: TEXTO_PIE }] },
-        ],
-      }));
-      if (!resp.ok) {
-        console.warn(`[verificador-pie] HTTP ${resp.status}: se sigue sin verificar.`);
-        return null;
-      }
-      const json = await resp.json();
-      anotar(json, "pie", t0);
-      const choice = json?.choices?.[0];
-      if (choice?.finish_reason === "length") {
-        console.warn("[verificador-pie] respuesta cortada: se sigue sin verificar.");
-        return null;
-      }
-      const v = JSON.parse(choice?.message?.content ?? "null") as VerificacionPie | null;
+      const mensajes = [
+        { role: "system", content: PIE_SYSTEM_PROMPT },
+        { role: "user", content: [bloque, { type: "text", text: TEXTO_PIE }] },
+      ];
+      const v = await porIa("pie", mensajes, VERIFICACION_PIE_SCHEMA, cfg.maxTokensPie, async () => {
+        const t0 = Date.now();
+        const resp = await postConReintento(`${OPENAI}/chat/completions`, JSON.stringify({
+          model: cfg.modelo,
+          max_completion_tokens: cfg.maxTokensPie,
+          response_format: { type: "json_schema", json_schema: VERIFICACION_PIE_SCHEMA },
+          messages: mensajes,
+        }));
+        if (!resp.ok) {
+          console.warn(`[verificador-pie] HTTP ${resp.status}: se sigue sin verificar.`);
+          return null;
+        }
+        const json = await resp.json();
+        anotar(json, "pie", t0);
+        const choice = json?.choices?.[0];
+        if (choice?.finish_reason === "length") {
+          console.warn("[verificador-pie] respuesta cortada: se sigue sin verificar.");
+          return null;
+        }
+        return JSON.parse(choice?.message?.content ?? "null");
+      }) as VerificacionPie | null;
       if (!v || typeof v.fila_total_impresa !== "boolean") {
         console.warn("[verificador-pie] respuesta sin forma util: se sigue sin verificar.");
         return null;
@@ -237,29 +326,32 @@ export function crearClienteOpenAI(deps: DependenciasOpenAI): ClienteOpenAI {
    * null si algo falla (ver el bloque 3d de esquema.ts).
    */
   async function contarFilas(bloque: BloqueContenido, texto?: string): Promise<RecuentoFilas | null> {
-    const t0 = Date.now();
     try {
-      const resp = await postConReintento(`${OPENAI}/chat/completions`, JSON.stringify({
-        model: cfg.modelo,
-        max_completion_tokens: cfg.maxTokensContador,
-        response_format: { type: "json_schema", json_schema: RECUENTO_FILAS_SCHEMA },
-        messages: [
-          { role: "system", content: CONTADOR_SYSTEM_PROMPT },
-          { role: "user", content: [bloque, { type: "text", text: texto ?? TEXTO_CONTADOR }] },
-        ],
-      }));
-      if (!resp.ok) {
-        console.warn(`[contador-filas] HTTP ${resp.status}: se sigue sin contar.`);
-        return null;
-      }
-      const json = await resp.json();
-      anotar(json, "contador", t0);
-      const choice = json?.choices?.[0];
-      if (choice?.finish_reason === "length") {
-        console.warn("[contador-filas] respuesta cortada: se sigue sin contar.");
-        return null;
-      }
-      const r = JSON.parse(choice?.message?.content ?? "null") as RecuentoFilas | null;
+      const mensajes = [
+        { role: "system", content: CONTADOR_SYSTEM_PROMPT },
+        { role: "user", content: [bloque, { type: "text", text: texto ?? TEXTO_CONTADOR }] },
+      ];
+      const r = await porIa("contador", mensajes, RECUENTO_FILAS_SCHEMA, cfg.maxTokensContador, async () => {
+        const t0 = Date.now();
+        const resp = await postConReintento(`${OPENAI}/chat/completions`, JSON.stringify({
+          model: cfg.modelo,
+          max_completion_tokens: cfg.maxTokensContador,
+          response_format: { type: "json_schema", json_schema: RECUENTO_FILAS_SCHEMA },
+          messages: mensajes,
+        }));
+        if (!resp.ok) {
+          console.warn(`[contador-filas] HTTP ${resp.status}: se sigue sin contar.`);
+          return null;
+        }
+        const json = await resp.json();
+        anotar(json, "contador", t0);
+        const choice = json?.choices?.[0];
+        if (choice?.finish_reason === "length") {
+          console.warn("[contador-filas] respuesta cortada: se sigue sin contar.");
+          return null;
+        }
+        return JSON.parse(choice?.message?.content ?? "null");
+      }) as RecuentoFilas | null;
       if (!r || (r.filas_tabla !== null && typeof r.filas_tabla !== "number")) {
         console.warn("[contador-filas] respuesta sin forma util: se sigue sin contar.");
         return null;

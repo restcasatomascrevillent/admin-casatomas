@@ -10,7 +10,8 @@
 //  lo dice). Nada se calcula antes de esa respuesta; la comparación llega en
 //  el siguiente mensaje, con la herramienta comparar_presupuesto.
 //
-//  PDF y fotos: OpenAI lee el documento (como antes). Hojas de cálculo
+//  PDF y fotos: OpenAI lee el documento (como antes; Claude si
+//  IA_PROVEEDOR_CHAT_FACTURAS=anthropic, salvo HEIC: ver viaClaude.ts). Hojas de cálculo
 //  (xlsx/xls/csv): lectura determinista de columnas (hoja.ts), sin LLM por
 //  fila y sin tope de filas; solo se guardan las que se parecen a lo que se
 //  compra (prefiltro en memoria contra nombres_compras_agente) y del resto se
@@ -25,6 +26,7 @@ import {
   tipoDePresupuesto,
   unirEmparejadas,
   type LineaPresupuesto,
+  type ViaJsonIa,
 } from "./presupuesto.ts";
 import {
   columnasConIA,
@@ -65,6 +67,10 @@ export interface EntradaAdjuntar {
   alUsarEmbed?: (usage: unknown) => void;
   /** Gasto de la confirmación de parejas (MODELO_CONFIRMAR). */
   alUsarConfirmar?: (usage: unknown) => void;
+  /** Claude (IA_PROVEEDOR_CHAT_FACTURAS=anthropic) para leer el documento y las columnas; sin él, OpenAI. */
+  ia?: ViaJsonIa;
+  /** Claude para la confirmación de parejas; sin él, OpenAI con MODELO_CONFIRMAR. */
+  iaConfirmar?: ViaJsonIa;
 }
 
 export interface ResultadoAdjuntar {
@@ -102,6 +108,7 @@ export async function procesarPresupuesto(e: EntradaAdjuntar): Promise<Resultado
     parametros: e.parametros,
     fetchImpl: e.fetchImpl,
     alUsar: e.alUsarChat,
+    ia: e.ia,
   });
   if (leido.lineas.length === 0) {
     return rechazo("No he encontrado ningún producto con precio en ese documento. ¿Es un presupuesto? Prueba con otro archivo o una foto más nítida.");
@@ -165,7 +172,7 @@ async function procesarHoja(e: EntradaAdjuntar, nombre: string, tipo: "excel" | 
   let sinColumnas = 0;
   for (const h of hojas) {
     const col = detectarColumnas(h.filas) ??
-      await columnasConIA(h.filas, { clave: e.clave, modelo: e.modelo, parametros: e.parametros, fetchImpl: e.fetchImpl, alUsar: e.alUsarChat });
+      await columnasConIA(h.filas, { clave: e.clave, modelo: e.modelo, parametros: e.parametros, fetchImpl: e.fetchImpl, alUsar: e.alUsarChat, ia: e.ia });
     if (!col) { sinColumnas++; continue; }
     const r = lineasDeHoja(h.filas, col);
     leidas.push(...r.lineas);
@@ -184,7 +191,7 @@ async function procesarHoja(e: EntradaAdjuntar, nombre: string, tipo: "excel" | 
   const porProducto = comprasPorProducto(nombresCompra);
   const depuradas = depurarCandidatas(leidas, previas, porProducto);
   const conf = await confirmarParejas(leidas, depuradas.candidatas, {
-    clave: e.clave, fetchImpl: e.fetchImpl, alUsar: e.alUsarConfirmar, compras: porProducto,
+    clave: e.clave, fetchImpl: e.fetchImpl, alUsar: e.alUsarConfirmar, compras: porProducto, ia: e.iaConfirmar,
   });
   const lineas = conf.candidatas.map((c) => ({
     ...leidas[c.i],
@@ -251,7 +258,7 @@ async function guardar(
 export async function confirmarLineasEmparejadas<L extends LineaPresupuesto & Record<string, unknown>>(
   lineas: L[],
   nombresCompra: NombreCompra[],
-  e: Pick<EntradaAdjuntar, "clave" | "fetchImpl" | "alUsarConfirmar">,
+  e: Pick<EntradaAdjuntar, "clave" | "fetchImpl" | "alUsarConfirmar" | "iaConfirmar">,
 ): Promise<{ lineas: L[]; lotesFallidos: number }> {
   const porProducto = comprasPorProducto(nombresCompra);
   const cands: Candidata[] = [];
@@ -266,7 +273,7 @@ export async function confirmarLineasEmparejadas<L extends LineaPresupuesto & Re
   });
   if (cands.length === 0) return { lineas, lotesFallidos: 0 };
   const dep = depurarCandidatas(lineas, cands, porProducto);
-  const conf = await confirmarParejas(lineas, dep.candidatas, { clave: e.clave, fetchImpl: e.fetchImpl, alUsar: e.alUsarConfirmar, compras: porProducto });
+  const conf = await confirmarParejas(lineas, dep.candidatas, { clave: e.clave, fetchImpl: e.fetchImpl, alUsar: e.alUsarConfirmar, compras: porProducto, ia: e.iaConfirmar });
   const final = new Map(conf.candidatas.map((c) => [c.i, c]));
   const salida = lineas.map((l, i) => {
     if (l.producto_id == null) return l;

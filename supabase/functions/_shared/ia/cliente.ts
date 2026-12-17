@@ -32,6 +32,9 @@
 //      va con cache_control ephemeral; en las conversaciones, además, caché
 //      automática de nivel superior para el historial que crece.
 //    · ia_uso lleva el modelo elegido para la función, no la constante Haiku.
+//    · `fuentes` en las respuestas: URLs consultadas (resultados de
+//      web_search_tool_result y citas web_search_result_location), únicas y en
+//      orden; [] sin búsqueda.
 //
 //  Vuelta a OpenAI (se repite la petición con `openai()` y queda un
 //  console.warn «[ia] … se repite con OpenAI»; la fila de Claude en ia_uso
@@ -261,6 +264,13 @@ export interface RespuestaClaude {
   proveedor: "anthropic";
   /** Búsquedas web hechas (usage.server_tool_use.web_search_requests). */
   busquedasWeb: number;
+  /**
+   * URLs consultadas en la búsqueda web, únicas y en orden: las de los
+   * resultados (`web_search_tool_result` → `web_search_result.url`) y las de
+   * las citas de los bloques de texto (`web_search_result_location.url`).
+   * [] si no hubo búsqueda.
+   */
+  fuentes: string[];
 }
 
 export interface DependenciasIa {
@@ -449,6 +459,32 @@ function herramientaBusqueda(b: BusquedaWebIa): Anthropic.WebSearchTool20260318 
   };
 }
 
+/**
+ * Añade a `fuentes` (sin repetir, en orden) las URLs de los resultados de
+ * búsqueda web y de las citas de los bloques de texto de `content`.
+ */
+export function anadirFuentes(fuentes: string[], content: ReadonlyArray<Anthropic.ContentBlock>): string[] {
+  const anadir = (url: unknown) => {
+    if (typeof url !== "string") return;
+    const u = url.trim();
+    if (u && !fuentes.includes(u)) fuentes.push(u);
+  };
+  for (const b of content ?? []) {
+    if (b?.type === "web_search_tool_result") {
+      // Si la búsqueda falla, content es un objeto de error, no una lista.
+      if (Array.isArray(b.content)) for (const r of b.content) if (r?.type === "web_search_result") anadir(r.url);
+    } else if (b?.type === "text" && Array.isArray(b.citations)) {
+      for (const c of b.citations) if (c?.type === "web_search_result_location") anadir(c.url);
+    }
+  }
+  return fuentes;
+}
+
+/** URLs consultadas en `content` (ver anadirFuentes). */
+export function fuentesDe(content: ReadonlyArray<Anthropic.ContentBlock>): string[] {
+  return anadirFuentes([], content);
+}
+
 const maxTokensPorDefecto = (modelo: ModeloClaude) => (modelo === MODELO_HAIKU ? 4096 : 16000);
 
 /** Texto de la respuesta. Con búsqueda, solo el de después del último bloque de búsqueda (si lo hay). */
@@ -483,6 +519,7 @@ async function generar<T>(ctx: ContextoClaude, p: PeticionIa<T>, esquema: Esquem
   const historial: Anthropic.MessageParam[] = [...p.mensajes];
   let res: Anthropic.Message;
   let pausas = 0;
+  const fuentes: string[] = [];
   for (;;) {
     res = await pedir(ctx, {
       model: ctx.modelo,
@@ -496,6 +533,7 @@ async function generar<T>(ctx: ContextoClaude, p: PeticionIa<T>, esquema: Esquem
       },
       ...(p.busquedaWeb ? { tools: [herramientaBusqueda(p.busquedaWeb)] } : {}),
     });
+    anadirFuentes(fuentes, res.content);
     if (res.stop_reason !== "pause_turn") break;
     if (++pausas > MAX_PAUSAS) throw new Error("Claude no terminó la búsqueda web (pause_turn repetido)");
     // Se continúa con la respuesta tal cual, sin mensaje de usuario extra.
@@ -512,6 +550,7 @@ async function generar<T>(ctx: ContextoClaude, p: PeticionIa<T>, esquema: Esquem
     modelo: res.model || ctx.modelo,
     proveedor: "anthropic",
     busquedasWeb: ctx.usoBusquedas.vacio ? 0 : ctx.usoBusquedas.llamadas,
+    fuentes,
   });
 }
 
@@ -545,6 +584,8 @@ export interface RespuestaConversacion {
   /** Llamadas a la API hechas. */
   vueltas: number;
   busquedasWeb: number;
+  /** URLs consultadas en la búsqueda web en toda la conversación (ver RespuestaClaude.fuentes). */
+  fuentes: string[];
 }
 
 export interface PeticionConversacion<T> extends Omit<PeticionIa<T>, "desdeClaude"> {
@@ -589,6 +630,7 @@ async function conversar<T>(ctx: ContextoClaude, p: PeticionConversacion<T>): Pr
 
   const historial: Anthropic.MessageParam[] = [...p.mensajes];
   const llamadas: LlamadaHerramienta[] = [];
+  const fuentes: string[] = [];
   for (let vuelta = 0;; vuelta++) {
     if (vuelta >= maxVueltas) {
       throw new Error(`Claude sigue pidiendo herramientas tras ${maxVueltas} vueltas; se corta la conversación`);
@@ -613,6 +655,7 @@ async function conversar<T>(ctx: ContextoClaude, p: PeticionConversacion<T>): Pr
     }
 
     comprobarFin(res, vuelta === 0);
+    anadirFuentes(fuentes, res.content);
     // Siempre el content entero (razonamiento y bloques de servidor incluidos), sin tocarlo.
     historial.push({ role: "assistant", content: res.content });
 
@@ -627,6 +670,7 @@ async function conversar<T>(ctx: ContextoClaude, p: PeticionConversacion<T>): Pr
         proveedor: "anthropic",
         vueltas: vuelta + 1,
         busquedasWeb: ctx.usoBusquedas.vacio ? 0 : ctx.usoBusquedas.llamadas,
+        fuentes,
       });
     }
 
