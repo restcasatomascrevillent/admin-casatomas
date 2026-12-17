@@ -190,6 +190,11 @@ verify_jwt = true
 [functions.notify-reservation-change]
 verify_jwt = true
 
+# Correo libre del personal al cliente desde la ficha de la reserva (17/12/2026).
+# JWT de usuario + has_section_permission('reservas', 'edit').
+[functions.correo-cliente-reserva]
+verify_jwt = true
+
 # Proxy de OpenAI. La autenticación REAL la hace la propia función
 # (usuario autenticado + has_section_permission 'gestion_web').
 [functions.format-novedad]

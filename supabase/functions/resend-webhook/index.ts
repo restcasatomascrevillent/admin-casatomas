@@ -21,6 +21,13 @@ import {
   type DecisionBajaNewsletter,
 } from "./newsletter.ts";
 import { clienteConAuditoria, conAuditoriaDePeticion } from "../_shared/audit-client.ts";
+import {
+  extracto,
+  limpiarHtmlRecibido,
+  reservaDeDirecciones,
+  soloEmail,
+  textoSinCita,
+} from "../_shared/mensajes-cliente.ts";
 const createClient = clienteConAuditoria(createClientBase, "resend-webhook");
 
 // ============================================================================
@@ -97,6 +104,8 @@ interface ResendWebhookEvent {
     email_id?: string;
     from?: string;
     to?: string[];
+    /** email.received: direcciones a las que se reenvió (cabeceras Received). */
+    received_for?: string[];
     id?: string;
     email?: string;
     unsubscribed?: boolean;
@@ -298,8 +307,23 @@ serve(conAuditoriaDePeticion("resend-webhook", createClientBase, async (req: Req
       }
     }
 
+    // ------------------------------------------------------------------
+    // RESPUESTA DEL CLIENTE (17/12/2026): email.received a reserva-<id>@…
+    // → se guarda en mensajes_cliente_reserva y avisa en la campana.
+    // Best-effort: nunca cambia la respuesta 200 (el evento ya está archivado).
+    // ------------------------------------------------------------------
+    let respuestaCliente: string | null = null;
+    if (event.type === "email.received" && event.data.email_id) {
+      try {
+        respuestaCliente = await guardarRespuestaCliente(supabase, event);
+      } catch (err) {
+        console.error("[resend-webhook] Error guardando la respuesta del cliente (evento ya archivado):", err instanceof Error ? err.message : err);
+      }
+    }
+
     return jsonResponse({
       success: true,
+      respuesta_cliente: respuestaCliente,
       event_id: data.id,
       baja_newsletter: bajaNewsletter,
       tipo: tipoEvento,
@@ -517,4 +541,110 @@ async function darDeBajaNewsletter(supabase: SupabaseClient, d: DecisionBajaNews
     return 0;
   }
   return actualizadas?.length ?? 0;
+}
+
+// ==============================================================================
+// RESPUESTAS DEL CLIENTE — email.received (Resend Inbound, 17/12/2026)
+// ------------------------------------------------------------------------------
+// El correo que el personal manda desde la ficha (correo-cliente-reserva) lleva
+// «Responder a» = reserva-<id>@<RESEND_DOMINIO_RESPUESTAS>. Aquí:
+//   1. Se saca la reserva de las direcciones (to / received_for). Si no viene
+//      (p. ej. el cliente reenvió o escribió a otra dirección del dominio), se
+//      busca su remitente entre los mensajes enviados de los últimos 90 días.
+//   2. El webhook no trae el cuerpo: se pide a GET /emails/receiving/{id}.
+//   3. Se guarda como 'entrante' (resend_id único: un evento repetido no duplica)
+//      y se deja un aviso en la campana que abre la reserva.
+// Devuelve el id de la reserva enlazada, o null si no era para ninguna.
+// ==============================================================================
+
+async function guardarRespuestaCliente(supabase: SupabaseClient, event: ResendWebhookEvent): Promise<string | null> {
+  const emailId = event.data.email_id as string;
+  const remitente = soloEmail(event.data.from);
+  let reservaId = reservaDeDirecciones([...(event.data.to ?? []), ...(event.data.received_for ?? [])]);
+
+  if (!reservaId && remitente) {
+    const hace90Dias = new Date(Date.now() - 90 * 24 * 3600 * 1000).toISOString();
+    const { data: ultimo } = await supabase
+      .from("mensajes_cliente_reserva")
+      .select("reserva_id")
+      .eq("direccion", "saliente")
+      .eq("destinatario", remitente)
+      .gte("creado_at", hace90Dias)
+      .order("creado_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    reservaId = (ultimo?.reserva_id as string | undefined) ?? null;
+  }
+  if (!reservaId) {
+    console.log("[resend-webhook] Correo recibido que no es respuesta a ninguna reserva; solo se archiva.");
+    return null;
+  }
+
+  const { data: reserva } = await supabase.from("reservas").select("id, nombre, email").eq("id", reservaId).maybeSingle();
+  if (!reserva) {
+    console.log(`[resend-webhook] Respuesta para la reserva ${reservaId}, que ya no existe; solo se archiva.`);
+    return null;
+  }
+
+  // El cuerpo: el webhook solo trae metadatos.
+  let asunto = event.data.subject ?? "";
+  let texto: string | null = null;
+  let html: string | null = null;
+  const apiKey = Deno.env.get("RESEND_API_KEY");
+  if (apiKey) {
+    const r = await fetch(`https://api.resend.com/emails/receiving/${encodeURIComponent(emailId)}`, {
+      headers: { Authorization: `Bearer ${apiKey}` },
+    });
+    if (r.ok) {
+      const correo = (await r.json()) as Record<string, unknown>;
+      if (typeof correo.subject === "string") asunto = correo.subject;
+      texto = typeof correo.text === "string" ? correo.text : null;
+      html = limpiarHtmlRecibido(correo.html);
+    } else {
+      console.error(`[resend-webhook] No se pudo leer el correo recibido ${emailId}: HTTP ${r.status}`);
+    }
+  } else {
+    console.error("[resend-webhook] Falta RESEND_API_KEY: la respuesta se guarda sin cuerpo.");
+  }
+
+  const { data: insertadas, error: errInsert } = await supabase.from("mensajes_cliente_reserva").upsert(
+    {
+      reserva_id: reserva.id,
+      direccion: "entrante",
+      estado: "recibido",
+      asunto,
+      texto,
+      html,
+      remitente: remitente ?? event.data.from ?? null,
+      destinatario: (event.data.to ?? [])[0] ?? null,
+      resend_id: emailId,
+    },
+    { onConflict: "resend_id", ignoreDuplicates: true },
+  ).select("id");
+  if (errInsert) {
+    console.error("[resend-webhook] No se pudo guardar la respuesta del cliente (¿migración sin aplicar?):", errInsert.message);
+    return null;
+  }
+  if (!insertadas || insertadas.length === 0) {
+    console.log(`[resend-webhook] Respuesta ${emailId} ya guardada (evento repetido): sin aviso nuevo.`);
+    return reserva.id as string;
+  }
+
+  const nombre = (reserva.nombre as string | null) || remitente || "El cliente";
+  const cuerpo = extracto(textoSinCita(texto ?? "")) || asunto || "(sin texto)";
+  const otroRemitente = remitente && soloEmail(reserva.email) && remitente !== soloEmail(reserva.email)
+    ? ` Ojo: escribe desde ${remitente}, no desde el correo de la reserva.`
+    : "";
+  const { error: errAviso } = await supabase.from("notificaciones_dashboard").insert({
+    tipo: "respuesta_cliente",
+    origen: ORIGEN_RESEND_WEBHOOK,
+    prioridad: "alta",
+    titulo: `${nombre} ha respondido a tu correo`,
+    mensaje: `«${cuerpo}»${otroRemitente}`,
+    referencia_id: reserva.id,
+    referencia_tipo: "reserva",
+  });
+  if (errAviso) console.error("[resend-webhook] No se pudo crear el aviso de respuesta:", errAviso.message);
+
+  return reserva.id as string;
 }
