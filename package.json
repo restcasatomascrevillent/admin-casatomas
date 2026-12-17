@@ -105,7 +105,7 @@
     "test:guardado-facturas-rapido:db": "node scripts/test-guardado-facturas-rapido.mjs",
     "test:chat-busqueda:db": "node scripts/test-chat-busqueda-por-partes.mjs",
     "test:logs-drive:db": "node scripts/test-logs-drive.mjs",
-    "test:mensajes-cliente:db": "node scripts/test-mensajes-cliente.mjs"
+    "test:mensajes-reserva:db": "node scripts/test-mensajes-reserva.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "6.3.1",

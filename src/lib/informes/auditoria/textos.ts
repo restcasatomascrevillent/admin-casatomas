@@ -163,7 +163,7 @@ export const BOTONES: Record<string, string> = {
   "format-novedad": "Mejorar con IA el texto de una novedad",
   "resenas-contestador": "Preparar con IA respuestas a reseñas de Google",
   "notify-reservation-change": "Avisar de un cambio en una reserva",
-  "correo-cliente-reserva": "Escribir un correo al cliente de una reserva",
+  "mensajes-reserva": "Contestar al cliente de una reserva",
   "admin-set-user-access": "Bloquear o devolver el acceso a un usuario",
   "admin-delete-user": "Borrar un usuario",
   "admin-create-user": "Crear un usuario",
