@@ -6,7 +6,8 @@
 //  El usuario adjunta un presupuesto (PDF, foto, Excel/CSV) al chat de Facturas.
 //  Esta pieza hace la parte de «leer»:
 //    1. leerPresupuesto: el documento -> líneas (producto, unidad, contenido,
-//       cantidad, precio SIN IVA) con una llamada de visión/texto de OpenAI,
+//       cantidad, precio SIN IVA) con una llamada de visión/texto de OpenAI
+//       (o de Claude con IA_PROVEEDOR_CHAT_FACTURAS=anthropic: ver ViaJsonIa),
 //       el mismo patrón que procesar-factura (bloque `file`/`image_url`, JSON
 //       Schema estricto).
 //    2. normalizarPresupuesto: kg/l/ud canónicos, cl/ml/g pasados a l/kg, IVA
@@ -199,14 +200,49 @@ export interface EntradaLectura {
   timeoutMs?: number;
   /** Se llama con el `usage` de OpenAI (contabilidad de ia_uso). */
   alUsar?: (usage: unknown) => void;
+  /** Ruta Claude (IA_PROVEEDOR_CHAT_FACTURAS=anthropic; la monta index.ts). Sin ella, OpenAI como siempre. */
+  ia?: ViaJsonIa;
 }
 
-/** Lee el presupuesto con OpenAI. Lanza con «OpenAI chat NNN» si falla (el handler lo traduce). */
+/**
+ * Ruta Claude de una llamada JSON de chat-facturas (17/12/2026). Este módulo y
+ * hoja.ts son TS puro (vitest): no importan _shared/ia/cliente.ts. index.ts
+ * pasa una implementación con generarJson (viaClaude.ts) cuando el interruptor
+ * IA_PROVEEDOR_CHAT_FACTURAS está en «anthropic»; si no, no se pasa nada y la
+ * llamada va por OpenAI sin cambios. `openai` es el código de siempre (también
+ * la vuelta si Claude no sale); `desdeClaude` recibe el JSON ya parseado y
+ * devuelve lo mismo que `openai`.
+ */
+export type ViaJsonIa = <T>(p: {
+  sistema: string;
+  /** content del mensaje de usuario con la forma de Chat Completions (texto o partes text/image_url/file). */
+  contenido: string | ReadonlyArray<Record<string, unknown>>;
+  /** `json_schema.schema` de OpenAI (la via lo adapta a Claude). */
+  esquema: Record<string, unknown>;
+  /** Tope de salida de Claude (incluye su razonamiento). Por defecto, el del cliente común. */
+  maxTokens?: number;
+  openai: () => Promise<T>;
+  desdeClaude: (datos: unknown) => T;
+}) => Promise<T>;
+
+/** Lee el presupuesto con OpenAI (o Claude si llega `e.ia`). Lanza con «OpenAI chat NNN» si falla OpenAI (el handler lo traduce). */
 export async function leerPresupuesto(e: EntradaLectura): Promise<PresupuestoLeido> {
-  const f = e.fetchImpl ?? fetch;
   const contenido = e.bloque
     ? [{ type: "text", text: "Lee este presupuesto." }, e.bloque]
     : [{ type: "text", text: `Lee este presupuesto (hoja de calculo convertida a texto):\n\n${(e.texto ?? "").slice(0, 60_000)}` }];
+  const openai = () => leerPresupuestoOpenAI(e, contenido);
+  if (!e.ia) return openai();
+  return e.ia({
+    sistema: PROMPT_PRESUPUESTO,
+    contenido: contenido as unknown as ReadonlyArray<Record<string, unknown>>,
+    esquema: ESQUEMA_PRESUPUESTO.schema as unknown as Record<string, unknown>,
+    openai,
+    desdeClaude: (datos) => normalizarPresupuesto(datos),
+  });
+}
+
+async function leerPresupuestoOpenAI(e: EntradaLectura, contenido: unknown[]): Promise<PresupuestoLeido> {
+  const f = e.fetchImpl ?? fetch;
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), e.timeoutMs ?? 90_000);
   let res: Response;

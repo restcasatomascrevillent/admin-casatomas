@@ -93,6 +93,18 @@ describe("modelos de Anthropic (fase 1, 12/12/2026)", () => {
     expect(esModeloDeChat("claude-haiku-5-5")).toBe(false);
   });
 
+  it("fase 2: Sonnet 5.5, Opus 5.5 y la búsqueda web de Claude con su precio", async () => {
+    const { proveedorDeModelo, tarifaConocida, esModeloDeChat } = await import("../modelosIa");
+    expect(tarifaConocida("claude-sonnet-5-5")).toEqual({ usd_por_m_input: 2, usd_por_m_output: 10, usd_por_m_cached: 0.1, usd_por_m_cache_write: 2.5 });
+    expect(tarifaConocida("claude-opus-5-5")).toEqual({ usd_por_m_input: 4, usd_por_m_output: 20, usd_por_m_cached: 0.2, usd_por_m_cache_write: 5 });
+    expect(tarifaConocida("anthropic-web-search")).toMatchObject({ usd_por_m_input: 10, usd_por_m_output: 0 });
+    for (const m of ["claude-sonnet-5-5", "claude-opus-5-5", "anthropic-web-search"]) {
+      expect(proveedorDeModelo(m)).toBe("anthropic");
+      expect(esModeloDeChat(m)).toBe(false);
+    }
+    expect(proveedorDeModelo("openai-web-search-call")).toBe("openai");
+  });
+
   it("un modelo de Claude en la tabla avisa de que va por el interruptor, no de que falta en OpenAI", () => {
     const avisos = avisosFuncion(fn({ funcion: "traducir-contenido", modelo: "claude-haiku-5-5" }), []);
     expect(avisos).toHaveLength(1);

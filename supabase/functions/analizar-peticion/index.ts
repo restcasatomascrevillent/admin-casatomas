@@ -30,6 +30,9 @@
 //   La petición se lee con service role y se comprueba que es SUYA o que es
 //   super admin (is_super_admin con el id ya verificado, nunca del body).
 // - Clave: proceso «otros» → OPENAI_API_KEY (_shared/clave-openai.ts).
+// - Claude (17/12/2026): IA_PROVEEDOR_ANALIZAR_PETICION=anthropic y
+//   ANTHROPIC_API_KEY → Claude con el mismo prompt y esquema (ia.ts); entonces
+//   no hace falta la clave de OpenAI.
 // - Modelo: ia_modelo_funcion (Super Admin › Servicios › Modelos) si tiene
 //   fila; si no, secreto PETICIONES_IA_MODELO, por defecto gpt-4.1-mini; con
 //   el modelo de respaldo si el elegido no existe.
@@ -45,6 +48,7 @@ import { motivoErrorOpenAI } from "../_shared/error-openai.ts";
 import { configModeloFuncion, esErrorDeModelo, parametrosChat } from "../_shared/modelo-funcion.ts";
 import { AcumuladorUso, registrarUso, type UsageBruto } from "../_shared/registrar-uso-ia.ts";
 import { entornoDeSupabase } from "../_shared/logs-web/clasificacion.ts";
+import { analizarConIa, iaConClaude } from "./ia.ts";
 import { enviarPeticionALinear, type ConfigLinearPeticiones, type PeticionParaLinear } from "./linear.ts";
 import { ESQUEMA_ANALISIS, FUNCION, interpretarRespuesta, MAX_TOKENS, mensajesAnalisis, MODELO_POR_DEFECTO, type PeticionParaIa } from "./prompt.ts";
 
@@ -119,6 +123,7 @@ async function enviarALinear(sb: any, id: string): Promise<Response> {
 
 /** Llama a OpenAI (modelo elegido y, si no existe, el de respaldo). Devuelve el texto o lanza un Error legible. */
 async function llamarIa(clave: string, peticion: PeticionParaIa, cliente: ReturnType<typeof createClient>, disparador: string): Promise<{ texto: string; modelo: string }> {
+  if (!clave) throw new Error("Falta la clave de OpenAI (OPENAI_API_KEY) en Supabase");
   const elegido = await configModeloFuncion(FUNCION, env("PETICIONES_IA_MODELO") || MODELO_POR_DEFECTO, { cliente });
   const modelos = [elegido.modelo, ...(elegido.respaldo && elegido.respaldo !== elegido.modelo ? [elegido.respaldo] : [])];
   let ultimo: Error | null = null;
@@ -220,13 +225,14 @@ Deno.serve(conAuditoriaDePeticion(FUNCION, createClientBase, async (req) => {
   };
 
   const clave = claveOpenAI("otros");
-  if (!clave) {
+  if (!clave && !iaConClaude()) {
     await guardarError("Falta la clave de OpenAI (OPENAI_API_KEY) en Supabase");
     return json({ ok: false, error: "Falta la clave de OpenAI: no se puede analizar" }, 503);
   }
 
   try {
-    const { texto, modelo } = await llamarIa(clave, peticion, sb, `peticion:${id}`);
+    const disparador = `peticion:${id}`;
+    const { texto, modelo } = await analizarConIa(peticion, () => llamarIa(clave, peticion, sb, disparador), { disparador });
     const analisis = interpretarRespuesta(texto);
     const { error: errGuardar } = await sb.from("peticiones").update({
       analisis,

@@ -159,6 +159,12 @@ describe("costeUsdEstimado (Claude, 12/12/2026)", () => {
     // 1M de prompt: 600K normales, 300K leídos de cache (0,01) y 100K escritos (0,125).
     expect(costeUsdEstimado("claude-haiku-5-5", { prompt: 1_000_000, cached: 300_000, cacheWrite: 100_000, completion: 0 })).toBe(0.0755);
   });
+  it("fase 2: Sonnet 5.5, Opus 5.5 y búsqueda web", () => {
+    expect(costeUsdEstimado("claude-sonnet-5-5", { prompt: 1_000_000, completion: 1_000_000 })).toBe(12);
+    expect(costeUsdEstimado("claude-opus-5-5", { prompt: 1_000_000, completion: 1_000_000 })).toBe(24);
+    expect(costeUsdEstimado("claude-opus-5-5", { prompt: 1_000_000, cached: 1_000_000, completion: 0 })).toBe(0.2);
+    expect(costeUsdEstimado("anthropic-web-search", { prompt: 3000, completion: 0 })).toBe(0.03);
+  });
   it("sin tarifa conocida en el panel: null (manda ia_precios)", () => {
     expect(costeUsdEstimado("gpt-4.1-mini", { prompt: 10, completion: 10 })).toBeNull();
   });

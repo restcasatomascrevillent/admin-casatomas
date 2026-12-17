@@ -236,6 +236,8 @@ describe("las Edge Functions del extractor usan SIEMPRE la clave 'ocr' y registr
   const procesar = leer("./index.ts");
   const ocr = leer("../ocr-trabajo/index.ts");
   const clasificar = leer("../clasificar-productos/index.ts");
+  // 17/12/2026: la llamada al modelo (y su clave) pasó a llamada.ts al añadir la ruta Claude.
+  const clasificarLlamada = leer("../clasificar-productos/llamada.ts");
 
   it("procesar-factura y ocr-trabajo crean TODOS sus clientes de OpenAI con claveOpenAI('ocr') y alUsar", () => {
     for (const [nombre, src] of [["procesar-factura", procesar], ["ocr-trabajo", ocr]] as const) {
@@ -249,12 +251,13 @@ describe("las Edge Functions del extractor usan SIEMPRE la clave 'ocr' y registr
   });
 
   it("clasificar-productos usa la clave 'ocr' y registra su uso", () => {
-    expect(clasificar).toContain('claveOpenAI("ocr")');
+    expect(clasificarLlamada).toMatch(/claveOpenAI\("ocr"[,)]/);
+    expect(clasificar).toContain("crearLlamarModelo(");
     expect(clasificar).toContain("registrarUso(");
   });
 
   it("ninguna lee OPENAI_API_KEY directamente (se saltaría la clave del proceso)", () => {
-    for (const src of [procesar, ocr, clasificar]) expect(src).not.toMatch(/Deno\.env\.get\(\s*["']OPENAI_API_KEY/);
+    for (const src of [procesar, ocr, clasificar, clasificarLlamada]) expect(src).not.toMatch(/Deno\.env\.get\(\s*["']OPENAI_API_KEY/);
   });
 
   it("cada función registra con SU nombre (ia_proceso_gasto las manda a 'ocr')", () => {
