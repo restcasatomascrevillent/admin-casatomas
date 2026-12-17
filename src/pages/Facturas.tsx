@@ -11,7 +11,7 @@ import { BotonAvisosSeccion } from "@/components/avisos/BotonAvisosSeccion";
 import { MODOS_COMPRAS, PARAMS_ENLACE_COMPRAS, esNavegacionDeFicha, type ModoCompras } from "@/lib/facturas/compras";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { PestanasPagina } from "@/components/panel/PestanasPagina";
-import { Upload, BarChart3, ShoppingCart, History, Percent } from "lucide-react";
+import { Upload, BarChart3, ShoppingCart, History, Percent, BookOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ImportacionHistoricaDialog } from "@/components/facturas/ImportacionHistoricaDialog";
 import { useUserRole } from "@/hooks/useUserRole";
@@ -26,6 +26,7 @@ import { useColaSubidaOpcional } from "@/hooks/useColaSubida";
 import { ALTURA_MINIMA_FACTURAS } from "@/lib/facturas/alturaCargar";
 import { esRutaIaCompleta } from "@/lib/facturas/copilotoCompleto";
 import { MargenesCarta } from "@/components/analisis/margenes/MargenesCarta";
+import { TabConocimiento } from "@/components/facturas/conocimiento/TabConocimiento";
 import { leerArticuloEnlace } from "@/lib/dashboard/margenesDashboard";
 import { cn } from "@/lib/utils";
 
@@ -35,7 +36,7 @@ import { cn } from "@/lib/utils";
 // es Análisis · Compras · Cargar y se entra en Análisis (valor `chat`). Desde el 10/11/2026
 // (petición del dueño) «Márgenes» va detrás de Análisis: antes era la sección «Análisis
 // general» del menú (/analisis, que ahora lleva a `?tab=margenes`).
-const PESTANAS = ["chat", "margenes", "compras", "cargar"] as const;
+const PESTANAS = ["chat", "margenes", "compras", "conocimiento", "cargar"] as const;
 /** Pestaña al entrar en /facturas sin `?tab=`. */
 const PESTANA_INICIAL = "chat";
 const pestanaDeUrl = (v: string | null): PestanaFacturas | null => {
@@ -166,6 +167,12 @@ const Facturas = () => {
     if (activeTab === "chat") setAnalisisMontada(true);
   }, [activeTab]);
 
+  // «Conocimiento»: las preguntas de ejemplo abren Análisis y se mandan al chat.
+  const preguntarAlChat = (pregunta: string) => {
+    cambiarPestana("chat");
+    setTimeout(() => chatRef.current?.enviarConsulta(pregunta), 100);
+  };
+
   const handlePreguntarIA = (doc: Factura, tipo: 'factura' | 'albarán') => {
     // 1. Cambiamos a la pestaña del chat
     cambiarPestana("chat");
@@ -215,6 +222,7 @@ const Facturas = () => {
               { valor: "chat", etiqueta: "Análisis", icono: <BarChart3 />, tour: "facturas-pestana-ia" },
               { valor: "margenes", etiqueta: "Márgenes", icono: <Percent />, tour: "facturas-pestana-margenes" },
               { valor: "compras", etiqueta: "Compras", icono: <ShoppingCart />, contador: totalDocumentos, tour: "facturas-pestana-compras" },
+              { valor: "conocimiento", etiqueta: "Conocimiento", icono: <BookOpen />, tour: "facturas-pestana-conocimiento" },
               { valor: "cargar", etiqueta: "Cargar", icono: <Upload />, contador: activosSubida, etiquetaContador: `${activosSubida} procesando`, contadorEnMovil: true, tour: "facturas-pestana-cargar" },
             ].filter((p) => visibles.includes(p.valor as PestanaFacturas))}
             acciones={
@@ -284,6 +292,16 @@ const Facturas = () => {
             {veAnalisisYCompras && (
               <TabsContent value="margenes" className="h-full m-0 outline-none data-[state=inactive]:hidden">
                 {activeTab === "margenes" && <MargenesCarta puedeEditar={permisos.editar} articuloInicial={articuloPedido} />}
+              </TabsContent>
+            )}
+
+            {/* PESTAÑA CONOCIMIENTO (17/12/2026, petición del dueño): tarifas, documentos y notas que el chat de
+                Análisis compara («¿dónde está más barato el aceite?»). Se monta solo al verla. */}
+            {veAnalisisYCompras && (
+              <TabsContent value="conocimiento" className="h-full m-0 outline-none data-[state=inactive]:hidden">
+                {activeTab === "conocimiento" && (
+                  <TabConocimiento puedeEditar={permisos.editar} onPreguntar={permisos.editar ? preguntarAlChat : undefined} />
+                )}
               </TabsContent>
             )}
 

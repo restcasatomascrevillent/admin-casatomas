@@ -451,7 +451,8 @@ begin
   select array_agg(x.producto_id order by x.n desc)
     into v_pids
     from (select pf.producto_id, count(*) as n
-            from (select unnest(b.ids) as id from public.lineas_producto_base_agente(p_texto) b limit 1) i
+            from (select b.ids from public.lineas_producto_base_agente(p_texto) b limit 1) b0
+            cross join lateral unnest(b0.ids) as i(id)
             join public.productos_factura pf on pf.id = i.id
            where pf.producto_id is not null
            group by pf.producto_id

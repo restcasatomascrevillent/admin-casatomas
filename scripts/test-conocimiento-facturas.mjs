@@ -90,7 +90,9 @@ await db.exec(`
   insert into public.proveedores (nombre, nombre_comercial) values
     ('MAKRO AUTOSERVICIO MAYORISTA S.A.', 'Makro'), ('Distribuciones Aceites Levante SL', null), ('Pescados Rubén', null);
   insert into public.productos_catalogo (nombre) values ('Aceite oliva virgen extra 5 l'), ('Merluza');
-  insert into public.productos_factura (nombre, producto_id) values ('ACEITE OLIVA V.EXTRA GARRAFA 5L', 1), ('MERLUZA FRESCA', 2);
+  insert into public.productos_factura (nombre, producto_id) values ('ACEITE OLIVA V.EXTRA GARRAFA 5L', 1), ('MERLUZA FRESCA', 2),
+    ('ACEITE GIRASOL 10L', 3), ('ACEITE GIRASOL 10L', 3), ('ACEITE OLIVA V.EXTRA GARRAFA 5L', 1);
+  insert into public.productos_catalogo (nombre) values ('Aceite girasol 10 l');
   grant usage on schema extensions to service_role, authenticated;
   grant all on all tables in schema public to service_role;
   grant all on all sequences in schema public to service_role;
@@ -156,9 +158,12 @@ igual(c.tarifas.map((t) => [t.proveedor, t.precio_comparable, t.unidad_comparabl
   [["Makro", 5.76, "l"], ["Distribuciones Aceites Levante SL", 5.7, "l"]].sort((a, b) => a[1] - b[1]), "€/l con descuento, de más barata a más cara");
 ok(c.tarifas[0].mas_barato === true && c.tarifas[1].dif_con_mas_barato_pct === 1.1, "la más barata marcada y la diferencia de la otra");
 igual(c.compras[0].ultimo.precio, 6.1, "lo que se paga hoy");
+igual(c.compras.length, 1, "solo los productos con historial (el girasol no tiene referencias)");
 igual(c.veredicto[0].ahorro_anual, 120, "ahorro al año: (6,10 − 5,70) × 300 l");
 c = (await uno("service_role", `select public.conocimiento_comparar_producto_agente('girasol', '2026-12-17') v`)).v;
-igual([c.tarifas_encontradas, c.tarifas[0].coincidencia, c.tarifas[0].precio_comparable], [1, "nombre", 1.9], "producto que no se compra: solo por nombre");
+igual([c.tarifas_encontradas, c.tarifas[0].coincidencia, c.tarifas[0].precio_comparable], [1, "nombre", 1.9], "girasol: casado por nombre (la línea no trae producto)");
+c = (await uno("service_role", `select public.conocimiento_comparar_producto_agente('aceite', '2026-12-17') v`)).v;
+igual(c.tarifas_encontradas, 3, "«aceite»: los varios productos del catálogo (no solo el primero) y el girasol por nombre");
 c = (await uno("service_role", `select public.conocimiento_comparar_producto_agente('chuletón', '2026-12-17') v`)).v;
 igual([c.tarifas_encontradas, c.sin_tarifas], [0, 2], "sin tarifas de ese producto: cuántas hay");
 c = (await uno("service_role", `select public.conocimiento_comparar_producto_agente('de la', '2026-12-17') v`)).v;

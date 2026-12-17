@@ -217,7 +217,11 @@ function bytesDeBase64(b64: string): Uint8Array {
   return out;
 }
 
-const fmtEur = (n: number) => `${n.toLocaleString("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: "always" } as Intl.NumberFormatOptions)} €`;
+/** 1.234,56 € (también con 4 cifras: «es-ES» no agrupa los miles por debajo de 10.000). */
+const fmtEur = (n: number): string => {
+  const [ent, dec] = Math.abs(n).toFixed(2).split(".");
+  return `${n < 0 ? "-" : ""}${ent.replace(/\B(?=(\d{3})+(?!\d))/g, ".")},${dec} €`;
+};
 
 /** El mensaje que ve el usuario tras guardar una tarifa. */
 export function mensajeTarifaGuardada(p: {
