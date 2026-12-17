@@ -1459,7 +1459,7 @@ serve(conAuditoriaDePeticion("chat-web", createClientBase, async (req) => {
     const maxOutputTokens = Number(cupo.config?.max_output_tokens) || MAX_TOKENS_RESPUESTA_DEFECTO;
     const uso: UsoAcumulado = { prompt: 0, cached: 0, cacheWrite: 0, completion: 0, llamadas: 0 };
     // IA_PROVEEDOR_CHAT_WEB=anthropic (17/12/2026): cada paso del MISMO bucle lo
-    // contesta Claude (Sonnet 5.5 por defecto; ../_shared/ia/pasoChatClaude.ts).
+    // contesta Claude (Haiku 5.5 por defecto; ../_shared/ia/pasoChatClaude.ts).
     // Cupo, topes, historial, herramientas y cierre de uso no cambian; el coste
     // del tope diario sale de ia_precios con el modelo de Claude.
     let pasoClaude: PasoChatIa | null = crearPasoClaude("chat-web", { margenRazonamiento: 2000 });

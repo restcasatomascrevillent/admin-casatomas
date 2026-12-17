@@ -118,7 +118,6 @@ export const MODELO_POR_FUNCION: Readonly<Record<string, ModeloClaude>> = {
   "ocr-trabajo": MODELO_SONNET,
   "importar-factura-historica": MODELO_SONNET,
   "clasificar-productos": MODELO_SONNET,
-  "chat-web": MODELO_SONNET,
   "interpretar-reserva-manuscrita": MODELO_SONNET,
   "procesar-dibujo-perimetro": MODELO_SONNET,
   "instagram-ia": MODELO_SONNET,

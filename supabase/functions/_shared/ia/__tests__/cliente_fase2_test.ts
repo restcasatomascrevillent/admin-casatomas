@@ -92,23 +92,22 @@ Deno.test("config: modelo por defecto de cada función", () => {
       "ocr-trabajo",
       "importar-factura-historica",
       "clasificar-productos",
-      "chat-web",
       "interpretar-reserva-manuscrita",
       "procesar-dibujo-perimetro",
       "instagram-ia",
     ]
   ) assertEquals(modeloDeFuncion(f, sin), MODELO_SONNET, f);
-  for (const f of ["traducir-contenido", "format-novedad", "newsletter-ia", "cualquier-otra"]) assertEquals(modeloDeFuncion(f, sin), MODELO_HAIKU, f);
+  for (const f of ["chat-web", "traducir-contenido", "format-novedad", "newsletter-ia", "cualquier-otra"]) assertEquals(modeloDeFuncion(f, sin), MODELO_HAIKU, f);
 });
 
 Deno.test("config: el secreto IA_MODELO_<FUNCION> manda si es un modelo permitido", () => {
   assertEquals(variableModelo("chat-web"), "IA_MODELO_CHAT_WEB");
   const env = (vars: Record<string, string>) => (n: string) => vars[n];
   assertEquals(modeloDeFuncion("chat-web", env({ IA_MODELO_CHAT_WEB: "claude-opus-5-5" })), MODELO_OPUS);
-  assertEquals(modeloDeFuncion("chat-web", env({ IA_MODELO_CHAT_WEB: " Haiku " })), MODELO_HAIKU);
+  assertEquals(modeloDeFuncion("chat-web", env({ IA_MODELO_CHAT_WEB: " Sonnet " })), MODELO_SONNET);
   // No permitido: se ignora y vale la tabla.
-  assertEquals(modeloDeFuncion("chat-web", env({ IA_MODELO_CHAT_WEB: "claude-fable-5-2" })), MODELO_SONNET);
-  assertEquals(modeloDeFuncion("chat-web", env({ IA_MODELO_CHAT_WEB: "gpt-5" })), MODELO_SONNET);
+  assertEquals(modeloDeFuncion("chat-web", env({ IA_MODELO_CHAT_WEB: "claude-fable-5-2" })), MODELO_HAIKU);
+  assertEquals(modeloDeFuncion("chat-web", env({ IA_MODELO_CHAT_WEB: "gpt-5" })), MODELO_HAIKU);
 });
 
 Deno.test("config: esfuerzo por modelo y por secreto", () => {
@@ -464,7 +463,7 @@ Deno.test("herramientas: búsqueda web junto a las herramientas propias", async 
     deps: m.deps,
   });
   const b = m.peticiones[0].body;
-  assertEquals(b.model, MODELO_SONNET);
+  assertEquals(b.model, MODELO_HAIKU);
   assertEquals(b.tools.map((t: Json) => t.name), ["buscar_facturas", "web_search"]);
   assert(!("format" in b.output_config));
 });

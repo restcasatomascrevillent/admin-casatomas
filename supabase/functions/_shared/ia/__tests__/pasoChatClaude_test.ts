@@ -104,8 +104,8 @@ Deno.test("429 y refusal se marcan para repetir con OpenAI; un 400 no", async ()
   assert(!(e instanceof ErrorClaudeRepetible));
 });
 
-Deno.test("chat-web: Sonnet 5.5 y max_tokens con su margen; max_tokens con texto devuelve el texto", async () => {
-  const { f, peticiones } = fetchFalso([{ cuerpo: mensaje([{ type: "text", text: "Abrimos a las 13:00" }], "max_tokens", "claude-sonnet-5-5") }]);
+Deno.test("chat-web: Haiku 5.5 y max_tokens con su margen; max_tokens con texto devuelve el texto", async () => {
+  const { f, peticiones } = fetchFalso([{ cuerpo: mensaje([{ type: "text", text: "Abrimos a las 13:00" }], "max_tokens", "claude-haiku-5-5") }]);
   const paso = crearPasoClaude("chat-web", {
     env: (n) => ({ IA_PROVEEDOR_CHAT_WEB: "anthropic", ANTHROPIC_API_KEY_CHATWEB: "sk-ant-web" } as Json)[n],
     fetch: f, maxReintentos: 0, margenRazonamiento: 2000,
@@ -113,7 +113,7 @@ Deno.test("chat-web: Sonnet 5.5 y max_tokens con su margen; max_tokens con texto
   const r = await paso({ mensajes: [{ role: "system", content: "S1" }, { role: "system", content: "S2" }, { role: "user", content: "¿horario?" }], herramientas: [], sinHerramientas: false, maxTokensTexto: 300 });
   assertEquals(r.msg.content, "Abrimos a las 13:00");
   assertEquals(r.msg.tool_calls, undefined);
-  assertEquals(peticiones[0].model, "claude-sonnet-5-5");
+  assertEquals(peticiones[0].model, "claude-haiku-5-5");
   assertEquals(peticiones[0].max_tokens, 2300);
   assertEquals(peticiones[0].tools, undefined);
 });
