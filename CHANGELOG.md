@@ -2,6 +2,13 @@
 
 Publicaciones en producción de admin-casatomas. Cada entrada la escribe `scripts/release.mjs` al preparar la release y recoge solo los cambios incluidos en ella. La numeración 1.x empieza en 1.0.0; las versiones 0.N anteriores están en las Releases de GitHub.
 
+## [1.65.0] - 2026-12-18
+
+Objetivo: La IA del panel pasa de OpenAI a Claude: OCR, chats, vinos, Instagram y textos
+
+### Añadido
+- Ia: fase 2, 16 funciones de OpenAI a Claude ([#415](https://github.com/restcasatomascrevillent/admin-casatomas/pull/415))
+
 ## [1.64.0] - 2026-12-16
 
 Objetivo: Release conjunta: logs en Drive, módulos por rol, vinos en crema, platos sin cortes y Tráfico web sin scroll
