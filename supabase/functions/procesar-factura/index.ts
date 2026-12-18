@@ -13,6 +13,7 @@ import {
 import { configModelo } from "./modelo.ts";
 import { modeloDeFuncion } from "../_shared/modelo-funcion.ts";
 import { crearClienteOpenAI } from "./openai.ts";
+import { crearViaIaOcr } from "./ia.ts";
 import { cargarIndicaciones, conIndicaciones } from "./indicaciones.ts";
 import { crearRegistroUso, type RegistroUsoOcr } from "./registroUso.ts";
 import { anadirPagina, type ContextoGuardado, sustituirFactura } from "./guardado.ts";
@@ -113,7 +114,8 @@ function contexto(disparador = `subida:${crypto.randomUUID()}`): ContextoGuardad
     supabase,
     // Indicaciones por proveedor (proveedores.notas_ia) en el prompt de extracción.
     openai: conIndicaciones(
-      crearClienteOpenAI({ apiKey: claveOpenAI("ocr"), config: cfgModelo, alUsar: registro.alUsar }),
+      // Lectura por OpenAI o por Claude según IA_PROVEEDOR_PROCESAR_FACTURA (ia.ts).
+      crearClienteOpenAI({ apiKey: claveOpenAI("ocr"), config: cfgModelo, alUsar: registro.alUsar, ia: crearViaIaOcr("procesar-factura") }),
       () => cargarIndicaciones(supabase),
     ),
     drive,

@@ -53,6 +53,7 @@ import {
   TOOLS,
 } from "./herramientas.ts";
 import { bloqueRappel, esConsultaDePrecio, preciosDeResultado, type BloqueRappel } from "./rappel.ts";
+import { type PasoChatIa, usageDeError } from "../_shared/ia/pasoChatClaude.ts";
 import { apuntarConsulta, consultaRepetida, esPreguntaDePrecio, notaSinProveedor, nuevoConsultado, productoARescatar, proveedorNombrado, type Consultado } from "./rescate.ts";
 
 const OPENAI = "https://api.openai.com/v1";
@@ -112,6 +113,12 @@ export interface EstadoUso {
   usosChat: AcumuladorUso[];
   usoEmbed: AcumuladorUso;
   nuevoAcumuladorChat: (modelo: string) => AcumuladorUso;
+  /**
+   * Acumulador de chat que está en uso (lo mantiene el bucle). Es el que hay
+   * que marcar en error si la petición acaba lanzando: tras volver de Claude a
+   * OpenAI ya no es el último de `usosChat` (revisión del 17/12/2026).
+   */
+  activo?: AcumuladorUso;
 }
 
 export interface OpcionesBucle {
@@ -147,6 +154,14 @@ export interface OpcionesBucle {
    * copiloto no lo usa nunca.
    */
   parametrosExtra?: Record<string, unknown>;
+  /**
+   * Interruptor IA_PROVEEDOR_CHAT_FACTURAS=anthropic (17/12/2026): cada ronda
+   * la contesta Claude (_shared/ia/pasoChatClaude.ts) con el MISMO bucle, herramientas y
+   * topes. `acumulador` es el de Claude (acumuladorClaude), y se añade a
+   * `uso.usosChat` para que lo registre quien llama. Si la PRIMERA ronda de
+   * Claude falla por 429/5xx o refusal, se repite con OpenAI (`modelo`).
+   */
+  ia?: { paso: PasoChatIa; acumulador: AcumuladorUso } | null;
 }
 
 export interface ResultadoBucle {
@@ -931,6 +946,14 @@ export async function ejecutarConversacion(o: OpcionesBucle): Promise<ResultadoB
   };
   let herramientasUsadas = 0;
   let rescatada = false;
+  let ia = o.ia ?? null;
+  const usoOpenAI = ctx.usoChat;
+  if (ia) {
+    ctx.usoChat = ia.acumulador;
+    o.uso.usosChat.push(ia.acumulador);
+    modelo = ia.paso.modelo;
+  }
+  o.uso.activo = ctx.usoChat;
 
   for (let paso = 0; paso < MAX_PASOS; paso++) {
     // Se retiran las herramientas en el ultimo paso —o si ya no queda tiempo
@@ -940,6 +963,41 @@ export async function ejecutarConversacion(o: OpcionesBucle): Promise<ResultadoB
     const esUltimo = paso === MAX_PASOS - 1 || sinTiempo;
 
     const t0 = Date.now();
+    let msg: Mensaje;
+    if (ia) {
+      // ── Ronda por Claude (_shared/ia/pasoChatClaude.ts): mismas TOOLS; en el último paso, tool_choice "none" ──
+      let r: Awaited<ReturnType<PasoChatIa>>;
+      try {
+        r = await ia.paso({
+          mensajes: messages,
+          herramientas: TOOLS,
+          sinHerramientas: esUltimo,
+          maxTokensTexto: o.presupuesto ? MAX_TOKENS_PRESUPUESTO : MAX_TOKENS_RESPUESTA,
+          timeoutMs: msRestantes(ctx),
+        });
+      } catch (e) {
+        // Un refusal trae el usage de la respuesta (facturada): se suma; si no, cuenta la llamada.
+        const usageFallo = usageDeError(e) as unknown as UsageBruto | null;
+        ctx.usoChat.sumar(usageFallo ?? undefined);
+        o.traza?.llamadas.push({ modelo, usage: usageFallo, ms: Date.now() - t0 });
+        if (paso === 0 && (e as { repetirConOpenAI?: boolean })?.repetirConOpenAI) {
+          console.warn(`[chat-facturas] ${(e as Error).message}; se repite con OpenAI (${o.modelo})`);
+          ctx.usoChat.marcarError();
+          ia = null;
+          modelo = o.modelo;
+          ctx.usoChat = usoOpenAI;
+          o.uso.activo = ctx.usoChat;
+          paso--;
+          continue;
+        }
+        throw e;
+      }
+      ctx.usoChat.sumar(r.usage as unknown as UsageBruto);
+      o.traza?.llamadas.push({ modelo: r.modelo, usage: r.usage as unknown as UsageBruto, ms: Date.now() - t0 });
+      modelo = r.modelo;
+      msg = r.msg;
+      messages.push(msg);
+    } else {
     const res = await fetchConTimeout(f, `${OPENAI}/chat/completions`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${ctx.clave}` },
@@ -962,6 +1020,7 @@ export async function ejecutarConversacion(o: OpcionesBucle): Promise<ResultadoB
         modelo = o.respaldo;
         ctx.usoChat = o.uso.nuevoAcumuladorChat(modelo);
         o.uso.usosChat.push(ctx.usoChat);
+        o.uso.activo = ctx.usoChat;
         paso--;
         continue;
       }
@@ -970,8 +1029,9 @@ export async function ejecutarConversacion(o: OpcionesBucle): Promise<ResultadoB
     const respuestaJson = await res.json();
     ctx.usoChat.sumar(respuestaJson.usage);
     o.traza?.llamadas.push({ modelo, usage: respuestaJson.usage ?? null, ms: Date.now() - t0 });
-    const msg = respuestaJson.choices[0].message;
+    msg = respuestaJson.choices[0].message;
     messages.push(msg);
+    }
 
     if (!esUltimo && msg.tool_calls?.length > 0) {
       herramientasUsadas += msg.tool_calls.length;

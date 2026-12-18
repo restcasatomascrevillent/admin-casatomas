@@ -43,8 +43,13 @@ export function crearRegistroUso(opciones: {
 
   const alUsar = (u: UsoLlamada) => {
     try {
-      const a = new AcumuladorUso(opciones.funcion, u.modelo, u.operacion);
+      // Claude (interruptor IA_PROVEEDOR_<FUNCION>): proveedor "anthropic" y su
+      // dialecto de usage. Sin `proveedor`, la fila de OpenAI de siempre.
+      const a = u.proveedor === "anthropic"
+        ? new AcumuladorUso(opciones.funcion, u.modelo, u.operacion, "anthropic")
+        : new AcumuladorUso(opciones.funcion, u.modelo, u.operacion);
       a.sumar(u.usage);
+      if (u.error) a.marcarError();
       pendientes.push(
         Promise.resolve(
           registrar(a, {

@@ -5,6 +5,7 @@ import { jsonResponse, verificarSecreto } from "../procesar-factura/auth.ts";
 import { configModelo } from "../procesar-factura/modelo.ts";
 import { type ClienteSupabase, modeloDeFuncion } from "../_shared/modelo-funcion.ts";
 import { crearClienteOpenAI } from "../procesar-factura/openai.ts";
+import { crearViaIaOcr } from "../procesar-factura/ia.ts";
 import { cargarIndicaciones, conIndicaciones } from "../procesar-factura/indicaciones.ts";
 import { crearRegistroUso } from "../procesar-factura/registroUso.ts";
 import { procesarConsolidacion, procesarPagina } from "../procesar-factura/trabajos.ts";
@@ -110,9 +111,19 @@ serve(conAuditoriaDePeticion("ocr-trabajo", createClientBase, async (req) => {
     // igual que en procesar-factura. Se leen una vez por trabajo y solo si se usan.
     let notas: ReturnType<typeof cargarIndicaciones> | null = null;
     const obtenerNotas = () => (notas ??= cargarIndicaciones(supabase));
-    const crear = (config: typeof cfgModelo) =>
-      conIndicaciones(crearClienteOpenAI({ apiKey: claveOpenAI("ocr"), config, alUsar: registro.alUsar }), obtenerNotas);
-    return { registro, openai: crear(cfgModelo), openaiUnico: crear(cfgModeloUnico) };
+    // Interruptor OpenAI/Claude (procesar-factura/ia.ts), igual que el modelo de
+    // ia_modelo_funcion: las PIEZAS de un documento largo siguen
+    // IA_PROVEEDOR_OCR_TRABAJO; los trabajos de UNA pieza se leen con el código
+    // y la configuración del camino síncrono, así que siguen
+    // IA_PROVEEDOR_PROCESAR_FACTURA (un documento de una página se lee con el
+    // mismo proveedor tanto si entra por la subida como en segundo plano). La
+    // fila de ia_uso sigue siendo de «ocr-trabajo» en los dos casos.
+    const crear = (config: typeof cfgModelo, funcionIa: "ocr-trabajo" | "procesar-factura") =>
+      conIndicaciones(
+        crearClienteOpenAI({ apiKey: claveOpenAI("ocr"), config, alUsar: registro.alUsar, ia: crearViaIaOcr(funcionIa) }),
+        obtenerNotas,
+      );
+    return { registro, openai: crear(cfgModelo, "ocr-trabajo"), openaiUnico: crear(cfgModeloUnico, "procesar-factura") };
   };
 
   if (body.modo === "pagina") {

@@ -79,6 +79,8 @@ import {
   cuposDe,
   ErrorBD,
   ErrorOpenAI,
+  claudeDeInstagram,
+  hayClaude,
   faltaTabla,
   FUNCION,
   guardarSugerencia,
@@ -287,7 +289,7 @@ export async function manejarPlanificacion(valor: unknown, m: ContextoManejador)
   const e = v.entrada;
 
   const clave = claveOpenAI("otros", (n) => env[n]);
-  if (!clave) {
+  if (!clave && !hayClaude(env)) {
     return json(503, {
       ok: false,
       error: "Falta la clave de OpenAI en los secretos de Supabase (OPENAI_API_KEY), la misma que usan las otras funciones de IA.",
@@ -362,6 +364,7 @@ export async function manejarPlanificacion(valor: unknown, m: ContextoManejador)
   ];
 
   const uso = new AcumuladorUso(FUNCION, modelo, "chat");
+  const claude = claudeDeInstagram(env);
   const inicioMs = Date.now();
   const registrar = deps.registrar ?? registrarUso;
   let disparador = `usuario:${s.usuario}`;
@@ -371,7 +374,7 @@ export async function manejarPlanificacion(valor: unknown, m: ContextoManejador)
     let correcciones: string[] = [];
     const descartadas: Descartada[] = [];
     for (let intento = 0; intento < MAX_INTENTOS && !campana && !ideas.length; intento++) {
-      const r = await pedirModelo(m.fetch, clave, modelo, mensajes, esCampana ? ESQUEMA_CAMPANA : ESQUEMA_IDEAS, uso, esCampana ? TOKENS_CAMPANA : TOKENS_IDEAS);
+      const r = await pedirModelo(m.fetch, clave, modelo, mensajes, esCampana ? ESQUEMA_CAMPANA : ESQUEMA_IDEAS, uso, esCampana ? TOKENS_CAMPANA : TOKENS_IDEAS, claude);
       let motivos: string[];
       if (esCampana) {
         const rev = revisarCampana(r.datos, ctx);
@@ -490,5 +493,6 @@ export async function manejarPlanificacion(valor: unknown, m: ContextoManejador)
     return json(500, { ok: false, error: "No se pudo generar la propuesta" });
   } finally {
     await registrar(uso, { disparador, duracionMs: Date.now() - inicioMs });
+    if (!claude.acumulador.vacio) await registrar(claude.acumulador, { disparador, duracionMs: Date.now() - inicioMs });
   }
 }
