@@ -271,8 +271,9 @@ export default function Reservas() {
 
   const handleTabChange = (value: string) => {
     setActiveTab(value);
-    // Limpiar parámetros de URL cuando se cambia de tab manualmente
-    setSearchParams({});
+    // Limpiar parámetros de URL cuando se cambia de tab manualmente. Solo si hay algo que limpiar
+    // (19/12/2026): antes cada toque apilaba la misma URL y «Atrás» del móvil parecía no hacer nada.
+    if (searchParams.toString()) setSearchParams({});
   };
 
   // Igual con los chips de Configuración: el enlace ya se aplicó, la URL vuelve a quedar limpia.

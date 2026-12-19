@@ -124,6 +124,7 @@ vi.mock("@/lib/carta-pdf/pdf", () => ({ crearPdfCarta: vi.fn(async () => new Uin
 
 import { UserRoleProvider } from "@/hooks/useUserRole";
 import TabCarta from "../tabs/TabCarta";
+import { MemoryRouter } from "react-router-dom";
 
 beforeAll(() => {
   window.HTMLElement.prototype.scrollIntoView = vi.fn();
@@ -148,7 +149,9 @@ const EDITAR = [{ section_key: "gestor_carta", can_view: true, can_edit: true }]
 async function montar() {
   render(
     <UserRoleProvider>
-      <TabCarta />
+      <MemoryRouter>
+        <TabCarta />
+      </MemoryRouter>
     </UserRoleProvider>,
   );
   // Las tarjetas ya están (el permiso se ha resuelto).

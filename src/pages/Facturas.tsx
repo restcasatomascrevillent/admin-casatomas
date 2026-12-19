@@ -113,10 +113,13 @@ const Facturas = () => {
       return p;
     }, { replace: true });
   }, [permisos.cargando, pantallaIa, tabUrl, tabPedida, searchParams, setSearchParams]);
-  // La pestaña va también a la URL (sin apilar historial): así la cola sabe si
-  // estás mirando «Cargar» y no apunta en la campana lo que ya ves.
+  // La pestaña va también a la URL: así la cola sabe si estás mirando «Cargar» y no apunta en
+  // la campana lo que ya ves. Desde el 19/12/2026 cada cambio entra en el historial (antes no se
+  // apilaba): «Atrás» del móvil vuelve a la pestaña de antes en vez de salirse de Facturas.
   const cambiarPestana = (v: string) => {
     setActiveTab(v);
+    // Tocar la pestaña en la que ya estás solo limpia la URL, sin apilar.
+    const mismaPestana = v === searchParams.get("tab");
     setSearchParams((prev) => {
       const p = new URLSearchParams(prev);
       p.set("tab", v);
@@ -124,7 +127,7 @@ const Facturas = () => {
       for (const k of PARAMS_ENLACE_COMPRAS) p.delete(k);
       p.delete("articulo");
       return p;
-    }, { replace: true });
+    }, { replace: mismaPestana });
   };
   // Enlaces del tablero de Análisis a Compras (un mes, un proveedor, Productos):
   // entran en el historial, así «Atrás» vuelve al tablero.
