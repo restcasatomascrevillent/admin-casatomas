@@ -289,9 +289,9 @@ export function CosteCartaVinos({ puedeEditar, onFactura }: { puedeEditar: boole
       <Resumen d={d} filtro={estado} onFiltro={setEstado} />
       <div className="grid shrink-0 grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center lg:flex-nowrap">
         <label className="relative col-span-2 min-w-0 sm:w-full lg:w-48 lg:shrink-0">
-          <span className="sr-only">Buscar vino, producto o proveedor</span>
+          <span className="sr-only">Buscar vino, D.O., producto o proveedor</span>
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <Input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Buscar vino o proveedor" className="h-10 pl-8 pointer-coarse:h-11" type="search" />
+          <Input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Buscar vino, D.O. o proveedor" className="h-10 pl-8 pointer-coarse:h-11" type="search" />
         </label>
         <select className={SELECT} value={estado} onChange={(e) => setEstado(e.target.value as FiltroEstado)} aria-label="Estado">
           {ESTADOS_FILTRO.map((e) => (

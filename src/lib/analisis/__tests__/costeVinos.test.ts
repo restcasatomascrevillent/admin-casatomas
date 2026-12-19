@@ -172,6 +172,11 @@ describe("filtros y orden", () => {
     expect(ids(filtrarYOrdenar(vinos, { ...base, texto: "seque" }))).toEqual(["seque"]);
     expect(ids(filtrarYOrdenar(vinos, { ...base, texto: "guillen" }))).toEqual(["ardanza"]);
     expect(ids(filtrarYOrdenar(vinos, { ...base, texto: "mencia" }))).toEqual(["pazo"]);
+    // 17/12/2026: también por la denominación, que va en la categoría.
+    expect(ids(filtrarYOrdenar(vinos, { ...base, texto: "jumilla" }))).toEqual(["nacar", "nido"]);
+  });
+  it("por bodega (17/12/2026): los de la misma familia juntos («El Nido» es de Juan Gil)", () => {
+    expect(ids(filtrarYOrdenar(vinos, { ...base, orden: "bodega" }))).toEqual(["seque", "godeval-m", "nido", "nacar", "pazo", "ardanza"]);
   });
   it("por nombre y por precio de carta", () => {
     expect(ids(filtrarYOrdenar(vinos, { ...base, orden: "nombre" }))[0]).toBe("nido");
