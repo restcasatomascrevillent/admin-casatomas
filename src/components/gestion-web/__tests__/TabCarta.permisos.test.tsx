@@ -195,7 +195,7 @@ describe("Gestor Web › Carta · solo «Ver»", () => {
   it("buscador y filtros siguen funcionando", async () => {
     h.permisos = SOLO_VER;
     await montar();
-    fireEvent.change(screen.getByPlaceholderText(/Buscar por nombre/), { target: { value: "pulpo" } });
+    fireEvent.change(screen.getByPlaceholderText(/Buscar en toda la carta/), { target: { value: "pulpo" } });
     expect(screen.queryByRole("heading", { name: "Croquetas" })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Pulpo" })).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Filtrar visibilidad" })).toBeInTheDocument();

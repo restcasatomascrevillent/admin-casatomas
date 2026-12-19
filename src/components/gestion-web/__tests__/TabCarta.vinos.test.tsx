@@ -146,16 +146,15 @@ describe("Vinos: filtro con píldoras como en la carta de la web", () => {
     expect(m.vinoForm).toHaveBeenLastCalledWith("");
   });
 
-  it("convive con el buscador y la visibilidad: los contadores cuentan lo que queda", () => {
+  it("con el buscador (19/12/2026) las píldoras se esconden y se busca en todos los vinos; al borrar vuelven como estaban", () => {
     abrirVinos();
-    fireEvent.click(pildora(tipos(), /^Tintos/));
-    fireEvent.change(screen.getByPlaceholderText(/Buscar por nombre/), { target: { value: "pe" } });
-    // La búsqueda se suma al tipo elegido (como en la web).
+    fireEvent.click(pildora(tipos(), /^Blancos/));
+    fireEvent.change(screen.getByPlaceholderText(/Buscar en toda la carta/), { target: { value: "pesq" } });
+    // Aunque estaba en «Blancos», encuentra el tinto: el buscador busca en toda la carta.
+    expect(screen.queryByRole("group", { name: "Filtrar vinos por tipo" })).not.toBeInTheDocument();
     expect(nombres()).toEqual(["Pesquera"]);
-    expect(pildora(tipos(), /^Todos 1/)).toBeInTheDocument();
-    expect(pildora(tipos(), /^Tintos 1/)).toHaveAttribute("aria-pressed", "true");
-    fireEvent.change(screen.getByPlaceholderText(/Buscar por nombre/), { target: { value: "" } });
-    expect(pildora(tipos(), /^Todos 6/)).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText(/Buscar en toda la carta/), { target: { value: "" } });
+    expect(pildora(tipos(), /^Blancos 1/)).toHaveAttribute("aria-pressed", "true");
   });
 });
 
