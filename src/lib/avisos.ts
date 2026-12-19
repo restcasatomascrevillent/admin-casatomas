@@ -1,4 +1,4 @@
-import { TrendingDown, Handshake, AlertTriangle, BadgePercent, Percent, Bot, CalendarClock, CheckCheck, Clock, CloudOff, FileQuestion, Info, KanbanSquare, LayoutGrid, MessageSquareWarning, PieChart, Receipt, ScanSearch, TrendingUp, UserPlus, XCircle } from "lucide-react";
+import { TrendingDown, Handshake, AlertTriangle, BadgePercent, Percent, Bot, CalendarClock, CheckCheck, Clock, CloudOff, FileQuestion, Info, KanbanSquare, LayoutGrid, Mail, MessageSquareWarning, PieChart, Receipt, ScanSearch, TrendingUp, UserPlus, XCircle } from "lucide-react";
 import type { NotificacionDashboard } from "@/hooks/useNotificacionesDashboard";
 import { rutaAlerta, TIPOS_ALERTA_FACTURAS } from "@/lib/facturas/alertas";
 
@@ -19,6 +19,8 @@ export function rutaDeAviso(
   if (n.referencia_tipo === "reserva" && (n.tipo === "reserva_nueva" || n.tipo === "reserva_cancelada" || n.tipo === "reserva_confirmada")) return "/reservas?tab=reservas";
   // Las solicitudes viven en la pestaña unificada «Reservas», filtradas por «Solicitudes sin resolver».
   if (n.referencia_tipo === "solicitud") return "/reservas?tab=reservas&status=solicitudes";
+  // Respuesta de un cliente que no se sabe de qué reserva es (20270101100000): Reservas › Mensajes, para asignarla.
+  if (n.referencia_tipo === "mensaje_sin_asignar") return "/reservas?tab=mensajes&ver=sin_asignar";
   if (n.referencia_tipo === "facturas_cargar") return "/facturas?tab=cargar";
   if (n.referencia_tipo === "facturas_productos") return "/facturas?tab=productos";
   // Original de una factura que no se ha podido subir a Drive (20261105193000).
@@ -100,6 +102,8 @@ export const TIPO_ICON: Record<string, typeof AlertTriangle> = {
   // Aviso del cron `reservas-aviso-sin-asignar`: reserva dentro de la ventana
   // de asignación que aún no tiene sala o mesa.
   reserva_sin_asignar: LayoutGrid,
+  // Un cliente ha respondido a un correo de reserva (20270101100000).
+  reserva_mensaje: Mail,
   // Fin de una tanda de subida de facturas en segundo plano (ColaSubidaProvider).
   facturas_subida: Receipt,
   // Trigger de productos_factura (20261007170000): producto más caro que su referencia.

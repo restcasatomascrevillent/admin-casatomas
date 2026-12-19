@@ -3,7 +3,7 @@ import { veces } from "@/lib/analisis/margenesCarta";
 import { detalleCompra, explicacionCompra, multiplicadorCompra, textoCompra, type PrecioCompraVino as Precio } from "./precioCompraVino";
 
 /**
- * Bajo el precio de carta de la tarjeta: «Compra: 13,85 € (IVA incl.) · 2,09×» y de qué factura
+ * Bajo el precio de carta de la tarjeta: «Compra: 11,45 € sin IVA · 2,09×» (con IVA hasta el 17/12/2026) y de qué factura
  * sale (25/11/2026, dueño). Solo se monta para quien edita la carta y si el vino tiene precio de
  * factura. El multiplicador sale en rojo por debajo del mínimo de Márgenes.
  */

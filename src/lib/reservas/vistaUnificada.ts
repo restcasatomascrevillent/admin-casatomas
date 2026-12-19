@@ -246,7 +246,8 @@ export function filtrarFilasUnificadas<R extends ReservaListable>(
 // (era el nombre de la pestaña de ANTES de la unificación del 2026-09-23) y un
 // enlace a «Hoy» acababa en otra pantalla; ahora abre «Hoy». Solo si el enlace
 // trae filtro (`status`/`date`, que «Hoy» no tiene) sigue yendo a la Lista.
-export const TABS_RESERVAS = ["hoy", "reservas", "calendario", "blacklist", "configuracion"] as const;
+// «mensajes» (17/12/2026): las respuestas de los clientes a los correos de reserva.
+export const TABS_RESERVAS = ["hoy", "reservas", "calendario", "blacklist", "mensajes", "configuracion"] as const;
 
 /** Nombres de pestaña que se escriben a mano o en notas. «Próximas reservas» ya es la Lista. */
 const ALIAS_TAB_RESERVAS = new Map<string, TabReservas>([

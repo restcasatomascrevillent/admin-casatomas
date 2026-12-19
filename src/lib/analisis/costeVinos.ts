@@ -7,6 +7,7 @@
 // `estadoVino` de aquí son esas mismas reglas en limpio, para explicarlas en la
 // pantalla y probarlas sin base de datos.
 import { euros, fmt, normalizarFactura, type FacturaUsada } from "./margenesCarta";
+import { ordenarPorFamilia } from "@/lib/familias-vino";
 
 export type EstadoVino = "bien" | "bajo" | "sin_enlazar" | "sin_compra" | "sin_precio" | "dudoso" | "revisar";
 
@@ -313,7 +314,7 @@ export function estadoVino(d: DatosEstado, multiplicadorMin: number): EstadoVino
 
 // ─── Filtros y orden ────────────────────────────────────────────────────────
 export type FiltroEstado = "todos" | EstadoVino | "sin_cargo";
-export type OrdenVinos = "peor" | "mejor" | "nombre" | "margen" | "precio";
+export type OrdenVinos = "peor" | "mejor" | "nombre" | "bodega" | "margen" | "precio";
 
 export const ETIQUETA_ORDEN: Record<OrdenVinos, string> = {
   peor: "Multiplicador: peor primero",
@@ -321,6 +322,7 @@ export const ETIQUETA_ORDEN: Record<OrdenVinos, string> = {
   margen: "Margen en €: menor primero",
   precio: "Precio de carta: mayor primero",
   nombre: "Nombre",
+  bodega: "Bodega: los de la misma juntos",
 };
 
 const sinTildes = (s: string) =>
@@ -358,8 +360,12 @@ export function filtrarYOrdenar(vinos: VinoCoste[], f: FiltrosVinos): VinoCoste[
     (v) =>
       cumpleEstado(v, f.estado) &&
       (!f.categoria || v.categoria === f.categoria) &&
-      (!t || sinTildes(v.nombre).includes(t) || sinTildes(v.producto ?? "").includes(t) || sinTildes(v.factura?.proveedor ?? "").includes(t)),
+      // La categoría lleva la denominación de origen («VINOS TINTOS — RIBERA DEL DUERO»): desde el
+      // 17/12/2026 también se busca ahí.
+      (!t || [v.nombre, v.producto, v.factura?.proveedor, v.categoria].some((campo) => sinTildes(campo ?? "").includes(t))),
   );
+  // Por bodega (17/12/2026): los de la misma familia juntos («Pago de Carraovejas», «Vega Sicilia»…).
+  if (f.orden === "bodega") return ordenarPorFamilia(lista);
   const porNombre = (a: VinoCoste, b: VinoCoste) => a.nombre.localeCompare(b.nombre, "es");
   return lista.sort((a, b) => {
     const r =

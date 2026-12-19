@@ -162,6 +162,8 @@ import {
   type EstadoDobleOptin,
 } from "./reglas.ts";
 import { clienteConAuditoria, conAuditoriaDePeticion } from "../_shared/audit-client.ts";
+import { direccionSinReserva } from "../_shared/mensajes-reserva.ts";
+import { dominioRespuestas } from "../_shared/reply-to-reserva.ts";
 import {
   hashIp,
   ipCliente,
@@ -685,13 +687,13 @@ function negocioDeReserva(reserva: Pick<Reserva, "marca">): DatosNegocio {
 // ============================================================
 // EMAIL — Resend (plantillas HTML de Gmail/n8n, preservadas tal cual)
 // ============================================================
-async function sendEmail(to: string, subject: string, htmlBody: string): Promise<{ ok: boolean; error?: string }> {
+async function sendEmail(to: string, subject: string, htmlBody: string, replyTo?: string | null): Promise<{ ok: boolean; error?: string }> {
   if (!RESEND_API_KEY || !resend) {
     console.error("[EMAIL] RESEND_API_KEY no configurado — email no enviado");
     return { ok: false, error: "resend_not_configured" };
   }
   try {
-    const { error } = await resend.emails.send({ from: RESEND_FROM_EMAIL, to: [to], subject, html: htmlBody });
+    const { error } = await resend.emails.send({ from: RESEND_FROM_EMAIL, to: [to], subject, html: htmlBody, ...(replyTo ? { reply_to: replyTo } : {}) });
     if (error) {
       console.error("[EMAIL] Resend error:", error);
       // BUG ENCONTRADO Y CORREGIDO AQUÍ (QA contra producción, verificado
@@ -1486,6 +1488,8 @@ async function handleCrear(req: Request): Promise<Response> {
             email,
             `Estado de reserva ${negocioTemprano.nombre}`,
             tplSolicitudNoProcesada(negocioTemprano, nombre, fecha, hora, partySize),
+            // Sin reserva detrás: si contesta, llega al panel «sin asignar» (17/12/2026).
+            direccionSinReserva(dominioRespuestas()),
           );
           if (!resultadoEmail.ok) {
             await avisarEmailFallido({

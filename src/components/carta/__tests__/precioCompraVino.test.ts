@@ -11,7 +11,7 @@ describe("precioCompraVino", () => {
   it("normaliza la fila de la tabla (numéricos como texto)", () => {
     const p = normalizarPrecioCompra(fila())!;
     expect(p).toMatchObject({ vinoId: "v1", precioCompra: 15.2, precioCompraIva: 18.39, ivaPct: 21, ivaVentaPct: 10, multiplicadorMin: 2.3 });
-    expect(textoCompra(p)).toBe("Compra: 18,39 € (IVA incl.)");
+    expect(textoCompra(p)).toBe("Compra: 15,20 € sin IVA");
   });
 
   it("sin precio o sin vino no hay fila; el mapa va por vino", () => {

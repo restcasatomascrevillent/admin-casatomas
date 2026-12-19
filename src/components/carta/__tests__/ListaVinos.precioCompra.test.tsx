@@ -66,7 +66,7 @@ beforeEach(() => {
 });
 
 describe("Tarjeta de vino: precio de compra", () => {
-  it("quien edita la carta ve «Compra» con IVA, el multiplicador y de qué factura sale", () => {
+  it("quien edita la carta ve «Compra» sin IVA (17/12/2026; antes con IVA), el multiplicador y de qué factura sale", () => {
     render(
       <ListaVinos
         vinos={[
@@ -78,16 +78,16 @@ describe("Tarjeta de vino: precio de compra", () => {
     );
     expect(h.pedido.every(Boolean)).toBe(true);
     const lagar = within(tarjeta("Lagar de Cervera 2024")).getByTestId("precio-compra-vino");
-    expect(lagar).toHaveTextContent("Compra: 13,85 € (IVA incl.)");
+    expect(lagar).toHaveTextContent("Compra: 11,45 € sin IVA");
     // 21,90 € → 19,91 sin IVA ÷ 9,5417 = 2,09×: por debajo de 2,3×, en rojo.
     expect(within(lagar).getByTestId("multiplicador-compra")).toHaveTextContent("2,09×");
     expect(within(lagar).getByTestId("multiplicador-compra").className).toContain("text-destructive");
-    expect(lagar).toHaveTextContent("Con 3 sin cargo: 11,55 €");
+    expect(lagar).toHaveTextContent("Con 3 sin cargo: 9,54 € sin IVA");
     expect(lagar).toHaveTextContent("Distribuciones Guillén, S.L.");
     expect(lagar.getAttribute("title")).toMatch(/11,45 € sin IVA \+ 21 % de IVA = 13,85 €/);
 
     const arana = within(tarjeta("Viña Arana")).getByTestId("precio-compra-vino");
-    expect(arana).toHaveTextContent("Compra: 18,15 € (IVA incl.)");
+    expect(arana).toHaveTextContent("Compra: 15,00 € sin IVA");
     expect(within(arana).getByTestId("multiplicador-compra")).toHaveTextContent("3,15×");
     expect(within(arana).getByTestId("multiplicador-compra").className).not.toContain("text-destructive");
     expect(arana).not.toHaveTextContent("sin cargo");
@@ -107,7 +107,7 @@ describe("Tarjeta de vino: precio de compra", () => {
     h.precios = new Map([["lagar", precio({ estado: "revisar" })]]);
     render(<ListaVinos vinos={[vino({ id: "lagar", nombre: "Lagar de Cervera 2024 (Magnum)", precio_eur: 39.5 })]} />);
     const p = screen.getByTestId("precio-compra-vino");
-    expect(p).toHaveTextContent("Compra: 13,85 € (IVA incl.)");
+    expect(p).toHaveTextContent("Compra: 11,45 € sin IVA");
     expect(screen.queryByTestId("multiplicador-compra")).not.toBeInTheDocument();
     expect(p.getAttribute("title")).toMatch(/por revisar/);
   });

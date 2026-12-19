@@ -4,6 +4,7 @@
  */
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 
 const mutacion = () => ({ mutateAsync: vi.fn(), mutate: vi.fn(), isPending: false });
 const visible = { restaurante: true, touza: true, activado: true };
@@ -71,13 +72,13 @@ const nombres = (etiqueta: string) =>
 
 describe("Buscador de toda la carta", () => {
   it("está encima de las secciones (Platos, Bebidas, Vinos, Cócteles)", () => {
-    render(<TabCarta />);
+    render(<MemoryRouter><TabCarta /></MemoryRouter>);
     const pestanas = screen.getByRole("tab", { name: /Platos/ });
     expect(buscador().compareDocumentPosition(pestanas) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("busca a la vez en platos, vinos y cócteles, sin tildes ni mayúsculas, y cada pestaña dice cuántos coinciden", () => {
-    render(<TabCarta />);
+    render(<MemoryRouter><TabCarta /></MemoryRouter>);
     buscar("CAVIAR");
     expect(nombres("platos")).toEqual(["Ostra con caviar oscietra"]);
     expect(nombres("vinos")).toEqual(["Champagne con caviar"]);
@@ -94,14 +95,14 @@ describe("Buscador de toda la carta", () => {
   });
 
   it("encuentra los vinos por denominación o región aunque esté en Platos", () => {
-    render(<TabCarta />);
+    render(<MemoryRouter><TabCarta /></MemoryRouter>);
     buscar("ribera");
     expect(nombres("vinos")).toEqual(["Pesquera"]);
     expect(screen.queryByRole("list", { name: "platos" })).not.toBeInTheDocument();
   });
 
   it("sin coincidencias lo dice, y al borrar vuelve la sección elegida con su categoría", () => {
-    render(<TabCarta />);
+    render(<MemoryRouter><TabCarta /></MemoryRouter>);
     buscar("zzz");
     expect(screen.getByText("Nada coincide en la carta.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Limpiar búsqueda" }));

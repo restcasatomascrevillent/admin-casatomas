@@ -139,3 +139,29 @@ describe("Vinos sin origen claro: «Origen por confirmar»", () => {
     expect(m.restaurante).toHaveBeenCalledWith({ id: "1", restaurante: false, touza: false });
   });
 });
+
+describe("ListaVinos por bodega (17/12/2026)", () => {
+  it("una cabecera por familia con sus vinos juntos y, al final, el resto", () => {
+    render(
+      <ListaVinos
+        agruparPorBodega
+        vinos={[
+          vino({ id: "1", nombre: "Pago de Carraovejas 2023" }),
+          vino({ id: "2", nombre: "Krug" }),
+          vino({ id: "3", nombre: "Ossian" }),
+          vino({ id: "4", nombre: "Arzuaga 2022" }),
+        ]}
+      />,
+    );
+    const grupos = screen.getAllByTestId("grupo-bodega");
+    expect(grupos.map((g) => g.getAttribute("aria-label"))).toEqual(["Pago de Carraovejas", "Resto de vinos"]);
+    expect(within(grupos[0]).getByRole("heading", { name: /2 vinos/ })).toBeInTheDocument();
+    expect(within(grupos[0]).getByText("Ossian")).toBeInTheDocument();
+    expect(within(grupos[1]).getByText("Krug")).toBeInTheDocument();
+  });
+
+  it("sin agrupar, ninguna cabecera de bodega", () => {
+    render(<ListaVinos vinos={[vino({ id: "1", nombre: "Ossian" }), vino({ id: "2", nombre: "Pago de Carraovejas 2023" })]} />);
+    expect(screen.queryByTestId("vinos-por-bodega")).not.toBeInTheDocument();
+  });
+});

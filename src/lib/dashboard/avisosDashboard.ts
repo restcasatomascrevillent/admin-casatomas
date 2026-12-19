@@ -37,6 +37,8 @@ const RESERVAS = new Set([
   "propuesta_fallida",
   "email_fallido",
   "mesa_borrada_con_asignaciones",
+  // Un cliente ha respondido a un correo de reserva (20270101100000; resend-webhook).
+  "reserva_mensaje",
 ]);
 const FACTURAS = new Set(tiposDeSeccion("facturas"));
 

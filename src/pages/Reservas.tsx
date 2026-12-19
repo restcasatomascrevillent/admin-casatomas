@@ -27,6 +27,7 @@ import {
 import type { DestinoAsignacion } from "@/lib/reservas/saltoAsignacion";
 import { useAlturaDisponible } from "@/hooks/useAlturaDisponible";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useMensajesSinLeer } from "@/hooks/useMensajesReserva";
 import { toast } from "sonner";
 
 // ============================================================================
@@ -54,6 +55,10 @@ const CalendarioOcupacion = lazy(() =>
 const PlanoEspacio2D = lazy(() => import("@/components/reservas/PlanoEspacio2D").then((m) => ({ default: m.PlanoEspacio2D })));
 const ModoServicioPlano = lazy(() =>
   import("@/components/reservas/servicio/ModoServicioPlano").then((m) => ({ default: m.ModoServicioPlano })),
+);
+// Respuestas de los clientes a los correos de reserva (17/12/2026).
+const BandejaMensajes = lazy(() =>
+  import("@/components/reservas/mensajes/BandejaMensajes").then((m) => ({ default: m.BandejaMensajes })),
 );
 const GestionBlacklist = lazy(() =>
   import("@/components/reservas/GestionBlacklist").then((m) => ({ default: m.GestionBlacklist })),
@@ -239,6 +244,9 @@ export default function Reservas() {
     date: searchParams.get("date"),
   });
   const subFromUrl = searchParams.get("sub");
+  // ?tab=mensajes&ver=sin_asignar (aviso de la campana de un mensaje sin asignar).
+  const verMensajes = searchParams.get("ver") === "sin_asignar" ? "sin_asignar" : "sin_leer";
+  const { data: sinLeer } = useMensajesSinLeer();
   const statusFromUrl = destino.status;
   const dateFromUrl = destino.date;
   const hayPresetLista = !!(statusFromUrl || dateFromUrl);
@@ -431,6 +439,8 @@ export default function Reservas() {
             { valor: "reservas", etiqueta: "Lista" },
             { valor: "calendario", etiqueta: "Calendario" },
             { valor: "blacklist", etiqueta: "Blacklist" },
+            // Respuestas de clientes (17/12/2026): el contador son las que nadie ha leído aún.
+            { valor: "mensajes", etiqueta: "Mensajes", contador: sinLeer || undefined, etiquetaContador: sinLeer ? `${sinLeer} sin leer` : undefined },
             ...(puedeVerConfiguracion ? [{ valor: "configuracion", etiqueta: "Configuración", icono: <Settings /> }] : []),
           ]}
           acciones={
@@ -517,6 +527,10 @@ export default function Reservas() {
 
         {/* «Próximas reservas» (reparto de salas y mesas de los próximos días) se unificó con la Lista el
             11/11/2026, petición del dueño: la tabla de la Lista tiene el mismo «Dar mesa» por reserva. */}
+
+        <TabsContent value="mensajes" className="mt-4">
+          {bajoDemanda(<BandejaMensajes filtroInicial={verMensajes} />)}
+        </TabsContent>
 
         <TabsContent value="blacklist" className="space-y-6 mt-6">
           <RegionPestanaLarga>

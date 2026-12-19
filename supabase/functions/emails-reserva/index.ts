@@ -216,6 +216,7 @@ import {
   type DetalleAviso,
 } from "./reserva-modificada.ts";
 import { clienteConAuditoria, conAuditoriaDePeticion } from "../_shared/audit-client.ts";
+import { replyToDeReserva } from "../_shared/reply-to-reserva.ts";
 const createClient = clienteConAuditoria(createClientBase, "emails-reserva");
 
 // ------------------------------------------------------------
@@ -576,6 +577,8 @@ interface PayloadCorreo {
   to: string[];
   subject: string;
   html: string;
+  /** reserva-<token>@<RESERVAS_REPLY_DOMAIN> (17/12/2026): la respuesta del cliente llega al panel. */
+  reply_to?: string;
 }
 
 type ResultadoEnvioResend =
@@ -702,9 +705,14 @@ async function intentarEnviarYRegistrar(
   asunto: string,
   cuerpoHtml: string,
   intentosActuales: number,
+  reservaId: string,
 ): Promise<ResultadoIntentoEnvio> {
+  // reply_to (17/12/2026): sale de reservas.token_respuesta, que no cambia, así que
+  // un reintento manda el MISMO payload (misma clave de idempotencia). Sin el
+  // secreto RESERVAS_REPLY_DOMAIN o sin la columna, null y sale como siempre.
+  const replyTo = await replyToDeReserva(supabase, reservaId);
   const resultado = await enviarPorResendConIdempotencia(
-    { from: RESEND_FROM_EMAIL, to: [destinatario], subject: asunto, html: cuerpoHtml },
+    { from: RESEND_FROM_EMAIL, to: [destinatario], subject: asunto, html: cuerpoHtml, ...(replyTo ? { reply_to: replyTo } : {}) },
     claveIdempotenciaEnvio(envioId),
   );
 
@@ -941,7 +949,7 @@ async function enviarCorreoParaReserva(reservaId: string, tipoForzado?: TipoPlan
 
   const { asunto, html: cuerpoHtml } = await construirCorreoParaTipo(reserva, tipo, plantilla, claim.creado_at);
 
-  const resultado = await intentarEnviarYRegistrar(claim.id, reserva.email, asunto, cuerpoHtml, 1);
+  const resultado = await intentarEnviarYRegistrar(claim.id, reserva.email, asunto, cuerpoHtml, 1, reserva.id);
   if (resultado.enviado) return { enviado: true };
   if (resultado.agotado) {
     await avisarEnviosDefinitivamentePerdidos([resumenPerdido(reserva, tipo, resultado.motivo ?? "error_desconocido")]);
@@ -1105,7 +1113,7 @@ async function enviarAvisoModificacion(reservaId: string, antesBruto: unknown): 
     plan.detalle,
   );
 
-  const resultado = await intentarEnviarYRegistrar(claim.id, destinatario, asunto, cuerpoHtml, 1);
+  const resultado = await intentarEnviarYRegistrar(claim.id, destinatario, asunto, cuerpoHtml, 1, reserva.id);
   if (resultado.enviado) return { enviado: true };
   if (resultado.agotado) {
     await avisarEnviosDefinitivamentePerdidos([
@@ -1280,7 +1288,7 @@ async function procesarReintentoDeFila(fila: FilaEnvioFallido, ahoraIso_: string
     detalleAviso,
   );
 
-  const resultado = await intentarEnviarYRegistrar(claim.id, reserva.email, asunto, cuerpoHtml, claim.intentos);
+  const resultado = await intentarEnviarYRegistrar(claim.id, reserva.email, asunto, cuerpoHtml, claim.intentos, reserva.id);
   if (resultado.enviado) return { estado: "enviado" };
   if (resultado.agotado) {
     return {
