@@ -24,6 +24,7 @@ import { ClienteResendMarketing } from "../_shared/resend-marketing/cliente.ts";
 import { RepositorioNewsletterResend } from "../_shared/resend-marketing/repositorio.ts";
 import { sincronizarConCerrojo } from "../_shared/resend-marketing/servicio.ts";
 import { clienteConAuditoria, conAuditoriaDePeticion } from "../_shared/audit-client.ts";
+import { envioPermitido, MOTIVO_DEMO } from "../_shared/correos-demo.ts";
 const createClient = clienteConAuditoria(createClientBase, "enviar-newsletter");
 
 const corsHeaders = {
@@ -242,6 +243,8 @@ serve(conAuditoriaDePeticion("enviar-newsletter", createClientBase, async (req) 
 
         // El SDK v2 de Resend DEVUELVE el error (no lo lanza): antes se daba por
         // enviado cualquier correo, también los que Resend rechazaba.
+        // Demo (19/12/2026): solo a CORREOS_DEMO_PERMITIDOS; el resto no sale.
+        if (!envioPermitido(envio.to)) throw new Error(MOTIVO_DEMO);
         let { error } = await resend.emails.send(envio);
         if (error && /rate|429/i.test(`${error.name ?? ''} ${error.message ?? ''}`)) {
           // Límite de 10 peticiones/s por equipo (compartido con las reservas):

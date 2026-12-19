@@ -33,6 +33,8 @@ export interface Dependencias {
   /** RESERVAS_REPLY_DOMAIN ya normalizado (o null). */
   dominioRespuestas: string | null;
   uuid?: () => string;
+  /** Demo (19/12/2026): ¿puede salir a este destinatario? (correos-demo.ts). Por defecto, sí. */
+  permitido?: (email: string) => boolean;
 }
 
 function json(body: unknown, status = 200): Response {
@@ -89,6 +91,7 @@ export async function manejar(req: Request, deps: Dependencias): Promise<Respons
   const destinatario = soloEmail(original?.de) ?? soloEmail(reserva.email);
   if (!destinatario) return json({ ok: false, error: "reserva_sin_email" }, 400);
   if (!deps.resendApiKey) return json({ ok: false, error: "resend_sin_configurar" }, 503);
+  if (deps.permitido && !deps.permitido(destinatario)) return json({ ok: false, error: "demo_destinatario_no_permitido" }, 409);
 
   const { data: suprimida } = await supabase.from("direcciones_email_suprimidas").select("motivo").eq("email", destinatario).maybeSingle();
   if (suprimida) return json({ ok: false, error: "email_suprimido" }, 409);

@@ -108,6 +108,7 @@ const ERRORES: Record<string, string> = {
   reserva_no_encontrada: "La reserva ya no existe.",
   mensaje_no_encontrado: "El mensaje al que contestas ya no está en esta reserva.",
   resend_sin_configurar: "El envío de correos no está configurado.",
+  demo_destinatario_no_permitido: "En la demo solo se envían correos a las direcciones de prueba.",
   envio_fallido: "Resend no ha aceptado el correo. Prueba otra vez o llama al cliente.",
 };
 
