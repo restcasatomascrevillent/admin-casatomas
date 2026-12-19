@@ -33,6 +33,7 @@ import { TablaEntradasAuditoria } from "@/components/auditoria/TablaEntradasAudi
 import { VistaPorMes } from "@/components/auditoria/VistaPorMes";
 import { VistaPorDia } from "@/components/auditoria/VistaPorDia";
 import { LogsDrive } from "@/components/auditoria/LogsDrive";
+import { CalendarioControl } from "@/components/auditoria/control/CalendarioControl";
 
 /**
  * Suelo (px) del alto de la página: por debajo (ventanas muy bajas, teclado
@@ -246,7 +247,7 @@ export default function SuperAdminAuditoria() {
             restauradas.
           </p>
         )}
-        {vista !== "logs" && (
+        {vista !== "logs" && vista !== "control" && (
           <>
             <FiltrosAuditoria
               pendientes={filtrosPendientes}
@@ -291,10 +292,11 @@ export default function SuperAdminAuditoria() {
                   { valor: "lista", etiqueta: "Lista" },
                   { valor: "dia", etiqueta: "Por día" },
                   { valor: "mes", etiqueta: "Por mes" },
+                  { valor: "control", etiqueta: "Control" },
                   { valor: "logs", etiqueta: "Logs en Drive" },
                 ]}
               />
-              {vista !== "logs" && (
+              {vista !== "logs" && vista !== "control" && (
                 <Button
                   variant="ghost"
                   size="sm"
@@ -380,6 +382,10 @@ export default function SuperAdminAuditoria() {
                   expandidasFilas={expandidas}
                   onToggleFila={alternarExpandida}
                 />
+              </TabsContent>
+
+              <TabsContent value="control" className="mt-0 p-3 lg:p-4">
+                {vista === "control" && <CalendarioControl />}
               </TabsContent>
 
               <TabsContent value="logs" className="mt-0 p-3 lg:p-4">

@@ -1,3 +1,5 @@
+import { eventosDesdeAuditoria } from "@/lib/control/calendario";
+import { DetalleEventoControl } from "./control/DetalleEventoControl";
 import { Fragment, useState } from "react";
 import { describeDevice } from "@/lib/audit-device";
 import { Badge } from "@/components/ui/badge";
@@ -161,10 +163,17 @@ const HERRAMIENTAS: Record<string, string> = {
   consulta_flexible: "Consulta de datos",
 };
 
+/** Registro de «Control» (lector de etiquetas o foto de carta) en la Lista: la misma vista que en el calendario. */
+function ControlEnLista({ entrada }: { entrada: AuditLogEntry }) {
+  const [evento] = eventosDesdeAuditoria([entrada]);
+  if (!evento) return null;
+  return <DetalleEventoControl evento={evento} />;
+}
+
 /** Caja de un dato del detalle (campo y valor). */
 const CAJA_DATO = "min-w-0 rounded-md border border-border/70 bg-background p-2.5";
 
-function DetalleEntrada({ entrada }: { entrada: AuditLogEntry }) {
+export function DetalleEntrada({ entrada }: { entrada: AuditLogEntry }) {
   const d = entrada.detalles ?? {};
   const evento = tipoEvento(entrada);
   const chat = ["consulta_ia", "regeneracion_ia"].includes(evento);
@@ -246,6 +255,8 @@ function DetalleEntrada({ entrada }: { entrada: AuditLogEntry }) {
             </p>
           )}
         </>
+      ) : entrada.tabla === "control_panel" ? (
+        <ControlEnLista entrada={entrada} />
       ) : d.credenciales_actualizadas ? (
         <p className="text-sm">
           Credenciales actualizadas. La contraseña no se guarda en la auditoría.
@@ -319,7 +330,7 @@ function DetalleEntrada({ entrada }: { entrada: AuditLogEntry }) {
           )}
         </div>
         <pre className="mt-2 max-h-64 overflow-auto rounded-md bg-muted p-2">
-          {JSON.stringify(d, null, 2)}
+          {JSON.stringify(d, (clave, valor) => (clave === "miniatura" && typeof valor === "string" ? "[foto en pequeño]" : valor), 2)}
         </pre>
       </details>
     </div>
