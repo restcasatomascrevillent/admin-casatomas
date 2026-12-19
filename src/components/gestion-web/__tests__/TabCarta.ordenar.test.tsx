@@ -84,7 +84,7 @@ describe("Pestaña Carta", () => {
   it("«Ordenar» solo aparece con una categoría elegida y sin búsqueda", () => {
     render(<TabCarta />);
     expect(screen.getByRole("button", { name: /Ordenar/ })).toBeInTheDocument();
-    fireEvent.change(screen.getByPlaceholderText(/Buscar por nombre/), { target: { value: "gil" } });
+    fireEvent.change(screen.getByPlaceholderText(/Buscar en toda la carta/), { target: { value: "gil" } });
     expect(screen.queryByRole("button", { name: /Ordenar/ })).not.toBeInTheDocument();
   });
 
@@ -94,7 +94,7 @@ describe("Pestaña Carta", () => {
 
     expect(screen.getByRole("heading", { name: "Ordenar «Entrantes»" })).toBeInTheDocument();
     // En el modo ordenar no se ven ni los filtros ni las tarjetas.
-    expect(screen.queryByPlaceholderText(/Buscar por nombre/)).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText(/Buscar en toda la carta/)).not.toBeInTheDocument();
     expect(screen.queryByRole("list", { name: "tarjetas" })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Subir Gilda" }));

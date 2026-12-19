@@ -270,6 +270,15 @@ export const TOURS: Record<SeccionAyuda, PasoTour[]> = {
       lado: "bottom",
     },
     {
+      elemento: "gw-carta-buscador",
+      pestana: GW_CARTA,
+      titulo: "Buscar en toda la carta",
+      texto:
+        "Escribe y sale todo lo que coincide en platos, bebidas, vinos y cócteles a la vez, sin importar tildes ni mayúsculas. Busca en el nombre, la descripción, la categoría y, en los vinos, también en la denominación, la región y la uva.",
+      opcional: true,
+      lado: "bottom",
+    },
+    {
       elemento: "gw-carta-secciones",
       pestana: GW_CARTA,
       titulo: "Secciones de la carta",
@@ -289,9 +298,9 @@ export const TOURS: Record<SeccionAyuda, PasoTour[]> = {
     {
       elemento: "gw-carta-filtros",
       pestana: GW_CARTA,
-      titulo: "Buscar y filtrar",
+      titulo: "Filtrar",
       texto:
-        "Busca por nombre o descripción, elige una categoría (en Vinos, el tipo y la denominación, como en la carta de la web) o filtra por lo que se ve u oculta en cada web.",
+        "Elige una categoría (en Vinos, el tipo y la denominación, como en la carta de la web) o filtra por lo que se ve u oculta en cada web.",
       opcional: true,
       lado: "bottom",
     },
