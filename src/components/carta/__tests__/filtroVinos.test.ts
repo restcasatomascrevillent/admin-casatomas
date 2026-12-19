@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+  coincideBusquedaVino,
   categoriaDelFiltro,
   FILTRO_SIN_ORIGEN,
   FILTRO_TODOS,
@@ -107,5 +108,29 @@ describe("publicación por carta", () => {
     expect(textoPublicacionVino({ restaurante: true, touza: false })).toBe("Sale solo en la carta de la web de Casa Tomás.");
     expect(textoPublicacionVino({ restaurante: false, touza: true })).toBe("Sale solo en la carta de Touza.");
     expect(textoPublicacionVino({ restaurante: false, touza: false })).toBe("No sale en ninguna carta.");
+  });
+});
+
+describe("coincideBusquedaVino (17/12/2026: también por denominación de origen)", () => {
+  const vino = {
+    nombre: "Lagar de Cervera 2024",
+    descripcion: "Albariño fresco",
+    denominacion_origen: "D.O. Rías Baixas",
+    categoria: "VINOS BLANCOS — RÍAS BAIXAS",
+    ubicacion_region: "Galicia",
+    ubicacion_pais: "España",
+  };
+  it("nombre y descripción como siempre; D.O., región y país sin tildes ni puntos", () => {
+    expect(coincideBusquedaVino(vino, "cervera")).toBe(true);
+    expect(coincideBusquedaVino(vino, "rias baixas")).toBe(true);
+    expect(coincideBusquedaVino(vino, "D.O. Rías")).toBe(true);
+    expect(coincideBusquedaVino(vino, "galicia")).toBe(true);
+    expect(coincideBusquedaVino(vino, "espana")).toBe(true);
+    expect(coincideBusquedaVino(vino, "")).toBe(true);
+  });
+  it("todas las palabras; el origen, al principio de palabra", () => {
+    expect(coincideBusquedaVino(vino, "lagar rueda")).toBe(false);
+    expect(coincideBusquedaVino(vino, "aixas")).toBe(false);
+    expect(coincideBusquedaVino({ ...vino, denominacion_origen: null, categoria: "VINOS TINTOS — RIBERA DEL DUERO" }, "ribera")).toBe(true);
   });
 });

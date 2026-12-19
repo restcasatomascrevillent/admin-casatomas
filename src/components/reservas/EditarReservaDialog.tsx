@@ -51,6 +51,7 @@ import { BotonSentarFuera, EtiquetaFuera } from "./SentarFuera";
 import { estaSentadaFuera } from "@/lib/reservas/sentarFuera";
 import type { ReservaServicio } from "@/lib/reservas/servicioSala";
 import { ComoSeHizoReserva, type ReservaConOrigen } from "./ComoSeHizoReserva";
+import { ConversacionReserva } from "./mensajes/ConversacionReserva";
 
 /** Clave de caché de la fila en edición. `FormularioReserva` la invalida al guardar (prefijo "reserva-edicion"). */
 const CLAVE_RESERVA_EDICION = "reserva-edicion";
@@ -179,6 +180,8 @@ export function EditarReservaDialog({ reservaId, onClose }: EditarReservaDialogP
         <AccionesEstado reserva={reserva.data} onHecho={onClose} />
         {/* «Sentar fuera» (10/11/2026): dónde está sentada, fuera de las salas; cambiar o volver dentro. */}
         <AvisoSentadaFuera reserva={reserva.data as never} />
+        {/* «Mensajes» (17/12/2026): las respuestas del cliente a los correos de reserva y contestarle desde aquí. */}
+        <ConversacionReserva reserva={reserva.data} />
         <FormularioReserva
           // `key`: si cambia de reserva, el formulario arranca de cero con sus datos.
           key={reserva.data.id}

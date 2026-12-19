@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { Award, Wine, Eye, EyeOff, Move, Info, MapPinOff } from "lucide-react";
 import { Vino, useVinos } from "@/hooks/useVinos";
 import { cn } from "@/lib/utils";
@@ -33,6 +33,7 @@ import { usePuntuacionesParker } from "./parker/usePuntuacionesParker";
 import { resumenParker } from "./parker/parker";
 import { usePreciosCompraVinos } from "./usePreciosCompraVinos";
 import { PrecioCompraVino } from "./PrecioCompraVino";
+import { agruparPorFamilia } from "@/lib/familias-vino";
 
 // Aspect ratio de la tarjeta (ancho/alto) para el modo colapsado h-40
 const CARTA_CARD_ASPECT_RATIO = 300 / 160;
@@ -44,6 +45,11 @@ interface ListaVinosProps {
    * (Foto, Editar, Eliminar, posición de la foto); en qué carta sale se lee en texto.
    */
   soloLectura?: boolean;
+  /**
+   * Agrupar por bodega/familia (17/12/2026): una cabecera por familia («Pago de Carraovejas»,
+   * «Vega Sicilia»…) y, al final, «Resto de vinos». Sin esto, la lista tal como llega (por tipo).
+   */
+  agruparPorBodega?: boolean;
 }
 
 /**
@@ -63,7 +69,7 @@ function EtiquetaOrigenPorConfirmar({ titulo }: { titulo: string }) {
   );
 }
 
-export function ListaVinos({ vinos, soloLectura = false }: ListaVinosProps) {
+export function ListaVinos({ vinos, soloLectura = false, agruparPorBodega = false }: ListaVinosProps) {
   const {
     eliminarVino,
     toggleExpanded,
@@ -81,6 +87,7 @@ export function ListaVinos({ vinos, soloLectura = false }: ListaVinosProps) {
   const [fotoAVisualizar, setFotoAVisualizar] = useState<{ url: string; nombre: string } | null>(null);
   const [fotosOcultas, setFotosOcultas] = useState<Set<string>>(() => new Set(vinos.map(v => v.id)));
   const [posicionVino, setPosicionVino] = useState<Vino | null>(null);
+  const grupos = useMemo(() => (agruparPorBodega ? agruparPorFamilia(vinos) : null), [agruparPorBodega, vinos]);
 
   // Las fotos empiezan ocultas en el panel; solo se ocultan las tarjetas que
   // aparecen por primera vez (antes, cualquier refresco volvía a ocultarlas
@@ -136,6 +143,227 @@ export function ListaVinos({ vinos, soloLectura = false }: ListaVinosProps) {
     );
   };
 
+  /** Tarjeta de un vino (la misma por tipo y por bodega). */
+  const tarjeta = (vino: Vino) => {
+    const tieneFoto = Boolean(vino.imagen_url?.trim());
+    const fotoOculta = fotosOcultas.has(vino.id);
+    const nombre = vino.nombre || "Vino";
+    const alergenos = parseAlergenos(vino.alergenos_oficiales);
+    const parkerVino = resumenParker(vino, parker.porVino(vino.id));
+    const cartas = cartasVino(vino);
+    const publicado = vinoPublicado(cartas);
+    const origenClaro = origenVinoClaro(vino);
+    const faltaOrigen = mensajeFaltaOrigen(vino);
+    return (
+      <TarjetaCartaLateral
+        key={vino.id}
+        // Sin origen claro no se atenúa: el aviso ámbar tiene que leerse bien.
+        className={cn(!publicado && origenClaro && "opacity-60", !origenClaro && "border-amber-500/60")}
+        foto={
+          tieneFoto && !fotoOculta
+            ? {
+                url: vino.imagen_url!,
+                alt: nombre,
+                onAbrir: () => setFotoAVisualizar({ url: vino.imagen_url!, nombre }),
+              }
+            : null
+        }
+        categoria={
+          origenClaro ? (
+            <EtiquetaCategoria categoria={vino.categoria} />
+          ) : (
+            <div className="flex min-w-0 flex-wrap items-center gap-1">
+              <EtiquetaOrigenPorConfirmar titulo={faltaOrigen} />
+              <EtiquetaCategoria categoria={vino.categoria} />
+            </div>
+          )
+        }
+        titulo={<h3 className="font-semibold text-lg leading-tight [overflow-wrap:anywhere]">{vino.nombre}</h3>}
+        controlesFoto={
+          <>
+            {tieneFoto && !soloLectura && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-11 w-11"
+                title="Ajustar posición de imagen"
+                aria-label="Ajustar posición de imagen"
+                onClick={() => setPosicionVino(vino)}
+              >
+                <Move className="h-4 w-4" />
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-11 w-11 disabled:opacity-100"
+              disabled={!tieneFoto}
+              title={!tieneFoto ? "Este vino no tiene foto" : fotoOculta ? "Mostrar foto" : "Ocultar foto"}
+              aria-label={!tieneFoto ? "Este vino no tiene foto" : fotoOculta ? "Mostrar foto" : "Ocultar foto"}
+              onClick={() => toggleFotoVisible(vino.id)}
+            >
+              {fotoOculta ? <EyeOff className="h-4 w-4 text-muted-foreground" /> : <Eye className="h-4 w-4" />}
+            </Button>
+          </>
+        }
+        controles={
+          soloLectura ? (
+            <EstadoLectura
+              lineas={[
+                { texto: textoPublicacionVino(cartas), tono: publicado ? "normal" : "apagado" },
+                !origenClaro && { texto: avisoTarjetaSinOrigen(vino), tono: "aviso" },
+                lineaFotoExpandida(vino.imagen_url, vino.expanded),
+                lineaFotoEnWeb(vino.imagen_url, vino.mostrar_foto_web),
+              ]}
+            />
+          ) : (
+            <>
+              {/* Publicación: un interruptor por carta; sin origen claro no se enciende. */}
+              <VisibilidadToggles
+                restaurante={cartas.restaurante}
+                touza={cartas.touza}
+                onRestauranteChange={(checked) =>
+                  toggleRestaurante.mutate({ id: vino.id, restaurante: checked, touza: cartas.touza })
+                }
+                onTouzaChange={(checked) =>
+                  toggleTouza.mutate({ id: vino.id, touza: checked, restaurante: cartas.restaurante })
+                }
+                isPending={toggleRestaurante.isPending || toggleTouza.isPending}
+                bloquearEncender={!origenClaro}
+                nota={
+                  origenClaro ? (
+                    <span className={publicado ? "text-muted-foreground" : "font-medium text-destructive"}>
+                      {textoPublicacionVino(cartas)}
+                    </span>
+                  ) : (
+                    <span className="font-medium text-amber-800 dark:text-amber-300">
+                      {publicado && `${textoPublicacionVino(cartas)} `}
+                      {avisoTarjetaSinOrigen(vino)}
+                    </span>
+                  )
+                }
+                compact
+              />
+              <FotoExpandidaToggle
+                imagenUrl={vino.imagen_url}
+                nombre={nombre}
+                expanded={vino.expanded}
+                isPending={toggleExpanded.isPending}
+                onChange={(checked) => handleToggleExpanded(vino, checked)}
+              />
+              <FotoEnWebToggle
+                imagenUrl={vino.imagen_url}
+                nombre={nombre}
+                mostrar={vino.mostrar_foto_web}
+                isPending={toggleFotoWeb.isPending}
+                onChange={(mostrar) => toggleFotoWeb.mutate({ id: vino.id, mostrar, nombre })}
+              />
+            </>
+          )
+        }
+        info={
+          <>
+            {vino.descripcion && (
+              <p className="text-sm text-muted-foreground line-clamp-2">{vino.descripcion}</p>
+            )}
+            {vino.ingredientes && (
+              <p className="text-sm text-muted-foreground line-clamp-2">
+                <span className="font-medium text-foreground/80">Ingredientes:</span> {vino.ingredientes}
+              </p>
+            )}
+
+            {/* Origen */}
+            {(vino.denominacion_origen || vino.ubicacion_region || vino.ubicacion_pais) && (
+              <p className="text-xs text-muted-foreground">
+                {[vino.denominacion_origen, vino.ubicacion_region, vino.ubicacion_pais]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+            )}
+
+            {/* Precio, la copa y la puntuación Parker (04/11/2026). Desde el 08/11/2026 el
+                icono «RP» es la puntuación que enseña la web (verificada y de la añada que se
+                sirve); si falta algo (añada, revisión…) sale un aviso en ámbar o gris. */}
+            <div className="flex flex-wrap items-end justify-between gap-2 pt-2 border-t">
+              <div className="flex items-baseline gap-1">
+                <span className="text-2xl font-bold text-primary">
+                  {vino.precio_eur ? `${vino.precio_eur.toFixed(2)}` : "—"}
+                </span>
+                <span className="text-lg font-medium text-primary">€</span>
+              </div>
+              {(vino.copeo || parkerVino.tipo !== "sin_datos") && (
+                <div className="flex flex-wrap items-center gap-1">
+                  {vino.copeo && (
+                    <Badge variant="secondary" className="gap-1 px-1.5 py-0 text-xs" title="Se sirve por copas">
+                      <Wine className="h-3 w-3" aria-hidden="true" />
+                      {vino.precio_copa_eur ? `Copa ${vino.precio_copa_eur.toFixed(2)} €` : "Copa"}
+                    </Badge>
+                  )}
+                  {parkerVino.tipo === "publicada" ? (
+                    <Badge variant="outline" className="gap-1 px-1.5 py-0 text-xs" title={parkerVino.detalle}>
+                      <Award className="h-3 w-3" aria-hidden="true" />
+                      {parkerVino.texto}
+                    </Badge>
+                  ) : parkerVino.tipo !== "sin_datos" ? (
+                    <Badge
+                      variant="outline"
+                      className={cn(
+                        "gap-1 px-1.5 py-0 text-xs font-normal",
+                        parkerVino.tipo === "revision" || parkerVino.tipo === "falta_anada"
+                          ? "border-amber-500/60 text-amber-800 dark:text-amber-300"
+                          : "text-muted-foreground",
+                      )}
+                      title={parkerVino.detalle}
+                      data-testid="parker-aviso"
+                    >
+                      <Award className="h-3 w-3" aria-hidden="true" />
+                      {parkerVino.texto}
+                    </Badge>
+                  ) : null}
+                </div>
+              )}
+              {!soloLectura && preciosCompra.has(vino.id) && (
+                <PrecioCompraVino precio={preciosCompra.get(vino.id)!} precioCarta={vino.precio_eur} />
+              )}
+            </div>
+          </>
+        }
+        infoExtra={
+          <>
+            {alergenos.length > 0 && (
+              <div className="flex flex-wrap gap-1 pt-2 border-t">
+                {alergenos.map((alergeno) => (
+                  <Badge key={alergeno} variant="outline" className="text-xs py-0 px-1.5">
+                    {etiquetaAlergeno(alergeno)}
+                  </Badge>
+                ))}
+              </div>
+            )}
+
+            {vino.alergenos_notas && (
+              <p className="text-xs text-muted-foreground italic pt-2 border-t">
+                {vino.alergenos_notas}
+              </p>
+            )}
+          </>
+        }
+        acciones={
+          soloLectura ? null : (
+            <AccionesTarjeta
+              nombre={vino.nombre}
+              tieneFoto={tieneFoto}
+              onFoto={() => fotoRapida.current?.abrir(vino)}
+              onEditar={() => setVinoAEditar(vino)}
+              onEliminar={() => setVinoAEliminar(vino)}
+            />
+          )
+        }
+      />
+    );
+  };
+
   if (vinos.length === 0) {
     return (
       <div className="flex items-center justify-center h-40 border-2 border-dashed rounded-lg">
@@ -158,227 +386,24 @@ export function ListaVinos({ vinos, soloLectura = false }: ListaVinosProps) {
           <span>{EXPLICACION_CARTAS_VINO}</span>
         </p>
       )}
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {vinos.map((vino) => {
-          const tieneFoto = Boolean(vino.imagen_url?.trim());
-          const fotoOculta = fotosOcultas.has(vino.id);
-          const nombre = vino.nombre || "Vino";
-          const alergenos = parseAlergenos(vino.alergenos_oficiales);
-          const parkerVino = resumenParker(vino, parker.porVino(vino.id));
-          const cartas = cartasVino(vino);
-          const publicado = vinoPublicado(cartas);
-          const origenClaro = origenVinoClaro(vino);
-          const faltaOrigen = mensajeFaltaOrigen(vino);
-          return (
-            <TarjetaCartaLateral
-              key={vino.id}
-              // Sin origen claro no se atenúa: el aviso ámbar tiene que leerse bien.
-              className={cn(!publicado && origenClaro && "opacity-60", !origenClaro && "border-amber-500/60")}
-              foto={
-                tieneFoto && !fotoOculta
-                  ? {
-                      url: vino.imagen_url!,
-                      alt: nombre,
-                      onAbrir: () => setFotoAVisualizar({ url: vino.imagen_url!, nombre }),
-                    }
-                  : null
-              }
-              categoria={
-                origenClaro ? (
-                  <EtiquetaCategoria categoria={vino.categoria} />
-                ) : (
-                  <div className="flex min-w-0 flex-wrap items-center gap-1">
-                    <EtiquetaOrigenPorConfirmar titulo={faltaOrigen} />
-                    <EtiquetaCategoria categoria={vino.categoria} />
-                  </div>
-                )
-              }
-              titulo={<h3 className="font-semibold text-lg leading-tight [overflow-wrap:anywhere]">{vino.nombre}</h3>}
-              controlesFoto={
-                <>
-                  {tieneFoto && !soloLectura && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="h-11 w-11"
-                      title="Ajustar posición de imagen"
-                      aria-label="Ajustar posición de imagen"
-                      onClick={() => setPosicionVino(vino)}
-                    >
-                      <Move className="h-4 w-4" />
-                    </Button>
-                  )}
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="h-11 w-11 disabled:opacity-100"
-                    disabled={!tieneFoto}
-                    title={!tieneFoto ? "Este vino no tiene foto" : fotoOculta ? "Mostrar foto" : "Ocultar foto"}
-                    aria-label={!tieneFoto ? "Este vino no tiene foto" : fotoOculta ? "Mostrar foto" : "Ocultar foto"}
-                    onClick={() => toggleFotoVisible(vino.id)}
-                  >
-                    {fotoOculta ? <EyeOff className="h-4 w-4 text-muted-foreground" /> : <Eye className="h-4 w-4" />}
-                  </Button>
-                </>
-              }
-              controles={
-                soloLectura ? (
-                  <EstadoLectura
-                    lineas={[
-                      { texto: textoPublicacionVino(cartas), tono: publicado ? "normal" : "apagado" },
-                      !origenClaro && { texto: avisoTarjetaSinOrigen(vino), tono: "aviso" },
-                      lineaFotoExpandida(vino.imagen_url, vino.expanded),
-                      lineaFotoEnWeb(vino.imagen_url, vino.mostrar_foto_web),
-                    ]}
-                  />
-                ) : (
-                  <>
-                    {/* Publicación: un interruptor por carta; sin origen claro no se enciende. */}
-                    <VisibilidadToggles
-                      restaurante={cartas.restaurante}
-                      touza={cartas.touza}
-                      onRestauranteChange={(checked) =>
-                        toggleRestaurante.mutate({ id: vino.id, restaurante: checked, touza: cartas.touza })
-                      }
-                      onTouzaChange={(checked) =>
-                        toggleTouza.mutate({ id: vino.id, touza: checked, restaurante: cartas.restaurante })
-                      }
-                      isPending={toggleRestaurante.isPending || toggleTouza.isPending}
-                      bloquearEncender={!origenClaro}
-                      nota={
-                        origenClaro ? (
-                          <span className={publicado ? "text-muted-foreground" : "font-medium text-destructive"}>
-                            {textoPublicacionVino(cartas)}
-                          </span>
-                        ) : (
-                          <span className="font-medium text-amber-800 dark:text-amber-300">
-                            {publicado && `${textoPublicacionVino(cartas)} `}
-                            {avisoTarjetaSinOrigen(vino)}
-                          </span>
-                        )
-                      }
-                      compact
-                    />
-                    <FotoExpandidaToggle
-                      imagenUrl={vino.imagen_url}
-                      nombre={nombre}
-                      expanded={vino.expanded}
-                      isPending={toggleExpanded.isPending}
-                      onChange={(checked) => handleToggleExpanded(vino, checked)}
-                    />
-                    <FotoEnWebToggle
-                      imagenUrl={vino.imagen_url}
-                      nombre={nombre}
-                      mostrar={vino.mostrar_foto_web}
-                      isPending={toggleFotoWeb.isPending}
-                      onChange={(mostrar) => toggleFotoWeb.mutate({ id: vino.id, mostrar, nombre })}
-                    />
-                  </>
-                )
-              }
-              info={
-                <>
-                  {vino.descripcion && (
-                    <p className="text-sm text-muted-foreground line-clamp-2">{vino.descripcion}</p>
-                  )}
-                  {vino.ingredientes && (
-                    <p className="text-sm text-muted-foreground line-clamp-2">
-                      <span className="font-medium text-foreground/80">Ingredientes:</span> {vino.ingredientes}
-                    </p>
-                  )}
-
-                  {/* Origen */}
-                  {(vino.denominacion_origen || vino.ubicacion_region || vino.ubicacion_pais) && (
-                    <p className="text-xs text-muted-foreground">
-                      {[vino.denominacion_origen, vino.ubicacion_region, vino.ubicacion_pais]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </p>
-                  )}
-
-                  {/* Precio, la copa y la puntuación Parker (04/11/2026). Desde el 08/11/2026 el
-                      icono «RP» es la puntuación que enseña la web (verificada y de la añada que se
-                      sirve); si falta algo (añada, revisión…) sale un aviso en ámbar o gris. */}
-                  <div className="flex flex-wrap items-end justify-between gap-2 pt-2 border-t">
-                    <div className="flex items-baseline gap-1">
-                      <span className="text-2xl font-bold text-primary">
-                        {vino.precio_eur ? `${vino.precio_eur.toFixed(2)}` : "—"}
-                      </span>
-                      <span className="text-lg font-medium text-primary">€</span>
-                    </div>
-                    {(vino.copeo || parkerVino.tipo !== "sin_datos") && (
-                      <div className="flex flex-wrap items-center gap-1">
-                        {vino.copeo && (
-                          <Badge variant="secondary" className="gap-1 px-1.5 py-0 text-xs" title="Se sirve por copas">
-                            <Wine className="h-3 w-3" aria-hidden="true" />
-                            {vino.precio_copa_eur ? `Copa ${vino.precio_copa_eur.toFixed(2)} €` : "Copa"}
-                          </Badge>
-                        )}
-                        {parkerVino.tipo === "publicada" ? (
-                          <Badge variant="outline" className="gap-1 px-1.5 py-0 text-xs" title={parkerVino.detalle}>
-                            <Award className="h-3 w-3" aria-hidden="true" />
-                            {parkerVino.texto}
-                          </Badge>
-                        ) : parkerVino.tipo !== "sin_datos" ? (
-                          <Badge
-                            variant="outline"
-                            className={cn(
-                              "gap-1 px-1.5 py-0 text-xs font-normal",
-                              parkerVino.tipo === "revision" || parkerVino.tipo === "falta_anada"
-                                ? "border-amber-500/60 text-amber-800 dark:text-amber-300"
-                                : "text-muted-foreground",
-                            )}
-                            title={parkerVino.detalle}
-                            data-testid="parker-aviso"
-                          >
-                            <Award className="h-3 w-3" aria-hidden="true" />
-                            {parkerVino.texto}
-                          </Badge>
-                        ) : null}
-                      </div>
-                    )}
-                    {!soloLectura && preciosCompra.has(vino.id) && (
-                      <PrecioCompraVino precio={preciosCompra.get(vino.id)!} precioCarta={vino.precio_eur} />
-                    )}
-                  </div>
-                </>
-              }
-              infoExtra={
-                <>
-                  {alergenos.length > 0 && (
-                    <div className="flex flex-wrap gap-1 pt-2 border-t">
-                      {alergenos.map((alergeno) => (
-                        <Badge key={alergeno} variant="outline" className="text-xs py-0 px-1.5">
-                          {etiquetaAlergeno(alergeno)}
-                        </Badge>
-                      ))}
-                    </div>
-                  )}
-
-                  {vino.alergenos_notas && (
-                    <p className="text-xs text-muted-foreground italic pt-2 border-t">
-                      {vino.alergenos_notas}
-                    </p>
-                  )}
-                </>
-              }
-              acciones={
-                soloLectura ? null : (
-                  <AccionesTarjeta
-                    nombre={vino.nombre}
-                    tieneFoto={tieneFoto}
-                    onFoto={() => fotoRapida.current?.abrir(vino)}
-                    onEditar={() => setVinoAEditar(vino)}
-                    onEliminar={() => setVinoAEliminar(vino)}
-                  />
-                )
-              }
-            />
-          );
-        })}
-      </div>
+      {grupos ? (
+        <div className="space-y-6" data-testid="vinos-por-bodega">
+          {grupos.map((grupo) => (
+            <section key={grupo.familia ?? "resto"} aria-label={grupo.familia ?? "Resto de vinos"} data-testid="grupo-bodega">
+              <h3 className="mb-2 flex items-baseline gap-2 border-b pb-1 text-base font-semibold">
+                {grupo.familia ?? "Resto de vinos"}
+                <span className="text-sm font-normal text-muted-foreground">
+                  {grupo.vinos.length} {grupo.vinos.length === 1 ? "vino" : "vinos"}
+                  {grupo.familia === null && " · cada uno de una bodega distinta"}
+                </span>
+              </h3>
+              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{grupo.vinos.map(tarjeta)}</div>
+            </section>
+          ))}
+        </div>
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{vinos.map(tarjeta)}</div>
+      )}
 
       {/* Con solo «Ver» no se monta nada de lo que escribe (borrar, foto, ficha de edición). */}
       {!soloLectura && (

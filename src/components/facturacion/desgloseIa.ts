@@ -44,7 +44,8 @@ interface GrupoIa {
 /** Grupos en el orden en que salen. Una función que no esté aquí va a «Otros». */
 export const GRUPOS_IA: readonly GrupoIa[] = [
   { concepto: "Subir y leer facturas", funciones: ["ocr-trabajo", "procesar-factura", "importar-factura-historica"], pedido: true },
-  { concepto: "Chat (Facturas y web)", funciones: ["chat-facturas", "chat-web"], pedido: true },
+  // revisar-chat-ia: la revisión diaria de las respuestas del chat de Facturas (17/12/2026).
+  { concepto: "Chat (Facturas y web)", funciones: ["chat-facturas", "chat-web", "revisar-chat-ia"], pedido: true },
   { concepto: "Leer etiquetas de vino", funciones: ["extraer-vino-foto", "buscar-puntuacion-parker"], pedido: true },
   { concepto: "Traducir la carta", funciones: ["traducir-contenido"], pedido: true },
   { concepto: "Generar novedades", funciones: ["format-novedad"], pedido: true },

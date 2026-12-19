@@ -114,9 +114,9 @@ describe("CosteCartaVinos", () => {
     fireEvent.change(screen.getByLabelText("Categoría"), { target: { value: "TINTOS — JUMILLA" } });
     expect(nombres()).toEqual(["Juan Gil Nácar", "El Nido 2022"]);
     fireEvent.change(screen.getByLabelText("Categoría"), { target: { value: "" } });
-    fireEvent.change(screen.getByPlaceholderText("Buscar vino o proveedor"), { target: { value: "guillen" } });
+    fireEvent.change(screen.getByPlaceholderText("Buscar vino, D.O. o proveedor"), { target: { value: "guillen" } });
     expect(nombres()).toEqual(["Viña Ardanza"]);
-    fireEvent.change(screen.getByPlaceholderText("Buscar vino o proveedor"), { target: { value: "" } });
+    fireEvent.change(screen.getByPlaceholderText("Buscar vino, D.O. o proveedor"), { target: { value: "" } });
     fireEvent.change(screen.getByLabelText("Orden"), { target: { value: "mejor" } });
     expect(nombres()[0]).toBe("Viña Ardanza");
     fireEvent.change(screen.getByLabelText("Estado"), { target: { value: "sin_compra" } });

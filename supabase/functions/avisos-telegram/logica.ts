@@ -754,6 +754,10 @@ export function lineaPasoReserva(
     case "cancelada":
       [emoji, titulo] = ["🔴", quien === "cliente" ? "Cancelada por el cliente" : quien === "restaurante" ? "Cancelada por el restaurante" : "Cancelada"];
       break;
+    // 17/12/2026: el cliente ha contestado a un correo de la reserva (resend-webhook). Sin su texto (RGPD).
+    case "respuesta":
+      [emoji, titulo, nota] = ["✉️", "Respuesta del cliente", "léela en la reserva › Mensajes"];
+      break;
   }
   if (g.nueva && g.ultimo.evento !== "nueva") nota = ["reserva nueva", nota].filter(Boolean).join(", ");
   const url = aceptar ? enlacePanel(panelUrl, RUTA_ACEPTAR) : null;

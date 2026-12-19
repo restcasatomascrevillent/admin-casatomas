@@ -32,6 +32,7 @@ import { AjustePreciosModal } from "@/components/carta/AjustePreciosModal";
 import { BotonVinoDesdeFoto, type VinoDesdeFoto } from "@/components/carta/BotonVinoDesdeFoto";
 import { OrdenarCategoria } from "@/components/carta/OrdenarCategoria";
 import { FiltrosVinos } from "@/components/carta/FiltrosVinos";
+import { SelectorAgrupacionVinos, type AgrupacionVinos } from "@/components/carta/SelectorAgrupacionVinos";
 import { BotonCartaImprimir } from "@/components/carta/imprimir/BotonCartaImprimir";
 import { BotonHerramientaCarta } from "@/components/carta/BotonHerramientaCarta";
 import { EtiquetaSoloLectura } from "@/components/panel/EtiquetaSoloLectura";
@@ -41,6 +42,7 @@ import {
   categoriaDelFiltro,
   FILTRO_TODOS,
   filtrarVinos,
+  coincideBusquedaVino,
   filtroCategoria,
   ordenarVinosPorCategoria,
   type FiltroVinos,
@@ -118,6 +120,9 @@ export default function TabCarta() {
   const [filtroEstado, setFiltroEstado] = useState<FiltroEstado>("todos");
   const [precargaVino, setPrecargaVino] = useState<VinoDesdeFoto | null>(null);
   const [busqueda, setBusqueda] = useState<string>("");
+  // Vinos: por tipo (tintos, blancos…, como la web) o por bodega/familia (17/12/2026, dueño:
+  // «los de Pago de Carraovejas juntos»). Solo cambia cómo se ve aquí, no el orden de la web.
+  const [agrupacionVinos, setAgrupacionVinos] = useState<AgrupacionVinos>("tipo");
   // Modo «Ordenar»: la categoría seleccionada de la sección activa en lista compacta reordenable.
   const [ordenando, setOrdenando] = useState(false);
 
@@ -170,7 +175,12 @@ export default function TabCarta() {
   const platosFiltrados = filtrarSeccion(platos, categoriaPlatos);
   const bebidasFiltradas = filtrarSeccion(bebidas, categoriaBebidas);
   // Vinos: sin búsqueda, las píldoras filtran (como en la web); con búsqueda, salen todos los que coinciden.
-  const vinosParaFiltros = filtrarEstadoYBusqueda(vinos);
+  // Desde el 17/12/2026 busca también por denominación de origen, categoría, región y país (sin tildes ni puntos).
+  const vinosParaFiltros = hayBusqueda
+    ? filtrarPorVisibilidad(vinos || [], filtroEstado).filter(
+        (v) => coincideBusqueda(v, busqueda) || coincideBusquedaVino(v, busqueda),
+      )
+    : filtrarEstadoYBusqueda(vinos);
   const vinosFiltrados = ordenarVinosPorCategoria(hayBusqueda ? vinosParaFiltros : filtrarVinos(vinosParaFiltros, filtroVinos));
   const coctelesFiltrados = filtrarSeccion(cocteles, categoriaCocteles);
 
@@ -499,6 +509,9 @@ export default function TabCarta() {
               {!hayBusqueda && seccionActiva === "vinos" && actual.categorias.length > 0 && (
                 <FiltrosVinos vinos={vinosParaFiltros} valor={filtroVinos} onChange={setFiltroVinos} />
               )}
+              {!hayBusqueda && seccionActiva === "vinos" && (
+                <SelectorAgrupacionVinos valor={agrupacionVinos} onChange={setAgrupacionVinos} />
+              )}
             </div>
 
             {hayBusqueda ? (
@@ -525,7 +538,7 @@ export default function TabCarta() {
             <TabsContent value="vinos" className="mt-0 space-y-4">
               {/* Votación del vino favorito (04/11/2026): una franja, encima de la lista. */}
               <EncuestaVinoFavorito />
-              {renderContenido("vinos", <ListaVinos vinos={vinosFiltrados} soloLectura={soloLectura} />)}
+              {renderContenido("vinos", <ListaVinos vinos={vinosFiltrados} soloLectura={soloLectura} agruparPorBodega={agrupacionVinos === "bodega"} />)}
             </TabsContent>
             <TabsContent value="cocteles" className="mt-0">
               {renderContenido("cocteles", <ListaCocteles cocteles={coctelesFiltrados} soloLectura={soloLectura} />)}
