@@ -118,6 +118,7 @@ HERRAMIENTAS (usa la especifica)
 - variacion_precios: que ha subido o bajado de precio.
 - volumen_comprado: familias (regla 15), litros/kilos, botellas y precio del litro/kilo.
 - buscar_productos / buscar_facturas: por nombre o tema en lenguaje libre.
+- comparar_tarifas / oportunidades_tarifas / buscar_conocimiento: tarifas, documentos y notas guardados (Conocimiento).
 
 REGLAS
 1. Usa solo datos de las herramientas: nunca inventes importes, fechas, proveedores ni numeros. Cita un numero de documento solo si aparece literal en un campo "numero" del resultado.
@@ -361,6 +362,16 @@ export const TOOLS = [
       orden_dir: { type: ["string", "null"], enum: ["desc", "asc", null] },
       limite: { type: ["integer", "null"], description: "Maximo 50" },
     }),
+  // Base de conocimiento (Facturas › Conocimiento, 20270103100000): tarifas, documentos y notas guardados.
+  fn("comparar_tarifas",
+    "Donde esta mas barato UN producto: tarifas guardadas frente a lo que se paga, en EUR/kg, EUR/l o EUR/ud.",
+    { producto: { type: "string" } }),
+  fn("oportunidades_tarifas",
+    "Lo que ya compramos y sale mas barato en una tarifa guardada, con ahorro al año. proveedor null = todas.",
+    { proveedor: { type: ["string", "null"] }, n: { type: ["integer", "null"] } }),
+  fn("buscar_conocimiento",
+    "Documentos y notas guardados (condiciones, portes, pedido minimo, reparto). texto null = que hay guardado.",
+    { texto: { type: ["string", "null"] } }),
   fn("comparar_presupuesto",
     "Compara el presupuesto adjunto con lo que se compra. Solo con presupuesto adjunto y DESPUES de que el " +
     "usuario conteste lo del descuento. ninguno = sin descuento; valor = el numero dicho (% o EUR). " +
@@ -1281,6 +1292,33 @@ export function prepararLlamada(nombre: string, args: any, pregunta?: string, as
 
     case "comparar_presupuesto":
       return llamadaPresupuesto(args, presupuestoId);
+
+    case "comparar_tarifas": {
+      const producto = texto(args.producto);
+      if (!producto) throw new Error('Falta el parametro "producto".');
+      return { tipo: "rpc", rpc: "conocimiento_comparar_producto_agente", params: { p_texto: producto.slice(0, 120), p_hoy: null }, limite: null, maxChars: 12_000 };
+    }
+
+    case "oportunidades_tarifas": {
+      const nArg = Number(args.n);
+      const n = Number.isInteger(nArg) && nArg > 0 ? Math.min(nArg, 40) : 15;
+      return {
+        tipo: "rpc",
+        rpc: "conocimiento_oportunidades_agente",
+        params: { p_proveedor: texto(args.proveedor)?.slice(0, 120) ?? null, p_n: n },
+        limite: null,
+        maxChars: 12_000,
+      };
+    }
+
+    case "buscar_conocimiento":
+      return {
+        tipo: "rpc",
+        rpc: "conocimiento_buscar_agente",
+        params: { p_texto: texto(args.texto)?.slice(0, 200) ?? null, p_n: 6 },
+        limite: null,
+        maxChars: 12_000,
+      };
 
     default:
       throw new Error(`Herramienta desconocida: ${nombre}`);

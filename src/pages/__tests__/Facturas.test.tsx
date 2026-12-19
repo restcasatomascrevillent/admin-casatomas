@@ -122,10 +122,10 @@ describe("Facturas · importación histórica (solo administradores)", () => {
 });
 
 describe("Facturas · pestañas", () => {
-  it("son cuatro: Análisis · Márgenes · Compras · Cargar, y se entra en Análisis (ya no hay Documentos ni Productos)", () => {
+  it("son cinco: Análisis · Márgenes · Compras · Conocimiento (17/12/2026) · Cargar, y se entra en Análisis (ya no hay Documentos ni Productos)", () => {
     montar();
     const pestanas = within(screen.getByRole("tablist")).getAllByRole("tab");
-    expect(pestanas.map((p) => p.textContent?.replace(/\d+$/, "").trim())).toEqual(["Análisis", "Márgenes", "Compras", "Cargar"]);
+    expect(pestanas.map((p) => p.textContent?.replace(/\d+$/, "").trim())).toEqual(["Análisis", "Márgenes", "Compras", "Conocimiento", "Cargar"]);
     expect(screen.getByRole("tab", { name: /^Análisis/ })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByText("Contenido del chat")).toBeInTheDocument();
     // Márgenes (antes «Análisis general», 10/11/2026) tampoco se monta hasta que se visita.
