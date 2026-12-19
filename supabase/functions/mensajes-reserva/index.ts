@@ -19,6 +19,7 @@ import { createClient as createClientBase } from "https://esm.sh/@supabase/supab
 import { clienteConAuditoria, conAuditoriaDePeticion } from "../_shared/audit-client.ts";
 import { exigirPermiso } from "../_shared/autorizacion.ts";
 import { dominioRespuestas } from "../_shared/reply-to-reserva.ts";
+import { envioPermitido } from "../_shared/correos-demo.ts";
 import { corsHeaders, manejar } from "./logica.ts";
 
 const createClient = clienteConAuditoria(createClientBase, "mensajes-reserva");
@@ -34,5 +35,6 @@ serve(conAuditoriaDePeticion("mensajes-reserva", createClientBase, (req: Request
     resendApiKey: Deno.env.get("RESEND_API_KEY") ?? "",
     resendFrom: Deno.env.get("RESEND_FROM_EMAIL") || "Casa Tomás <onboarding@resend.dev>",
     dominioRespuestas: dominioRespuestas(),
+    permitido: (email) => envioPermitido([email]),
   })
 ));

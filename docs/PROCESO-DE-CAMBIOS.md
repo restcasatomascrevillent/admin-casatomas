@@ -31,7 +31,7 @@ Hasta el 08/11/2026 había un único PR `staging → main` que se actualizaba so
 
 - Demo web: https://web-casatomas-git-staging-casa-tomas.vercel.app · panel: https://admin-casatomas-git-staging-casa-tomas.vercel.app
 - Producción web: https://web-casatomas.vercel.app · panel: https://admin-casatomas.vercel.app
-- La demo y las previews usan una **copia de los datos reales**, sin Stripe ni Resend: no cobran ni mandan correos. Desde el 04/11/2026 se abren sin la cuenta de Vercel (se quitó *Vercel Authentication*; para volver a cerrarlas: Vercel → proyecto → *Settings → Deployment Protection*). El panel sigue pidiendo usuario y contraseña.
+- La demo y las previews usan una **copia de los datos reales**, sin Stripe: no cobran. **Correos en la demo** (19/12/2026): solo salen a las direcciones del secreto `CORREOS_DEMO_PERMITIDOS` de la demo (si falta, a nadie), y solo si la demo tiene `RESEND_API_KEY`; nunca a clientes reales. Resend Marketing (audiencia y broadcasts) está apagado en la demo. Desde el 04/11/2026 se abren sin la cuenta de Vercel (se quitó *Vercel Authentication*; para volver a cerrarlas: Vercel → proyecto → *Settings → Deployment Protection*). El panel sigue pidiendo usuario y contraseña.
 - El proyecto viejo (`jeamoczmbfsnwkfjxcyo`, repos de `oficiososia`) no se toca.
 
 ## Guía práctica

@@ -216,6 +216,7 @@ import {
   type DetalleAviso,
 } from "./reserva-modificada.ts";
 import { clienteConAuditoria, conAuditoriaDePeticion } from "../_shared/audit-client.ts";
+import { envioPermitido, MOTIVO_DEMO } from "../_shared/correos-demo.ts";
 import { replyToDeReserva } from "../_shared/reply-to-reserva.ts";
 const createClient = clienteConAuditoria(createClientBase, "emails-reserva");
 
@@ -586,6 +587,10 @@ type ResultadoEnvioResend =
   | { ok: false; status: number | null; name: string | null; message: string | null };
 
 async function enviarPorResendConIdempotencia(payload: PayloadCorreo, idempotencyKey: string): Promise<ResultadoEnvioResend> {
+  // Demo (19/12/2026): solo a CORREOS_DEMO_PERMITIDOS; el resto no sale (permanente, sin reintentos).
+  if (!envioPermitido(payload.to)) {
+    return { ok: false, status: 403, name: MOTIVO_DEMO, message: "En la demo solo salen correos a CORREOS_DEMO_PERMITIDOS." };
+  }
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), RESEND_ENVIO_TIMEOUT_MS);
   try {
@@ -1600,6 +1605,9 @@ async function handleEnviarPrueba(req: Request): Promise<Response> {
 
   if (!RESEND_API_KEY || !resend) {
     return json({ ok: false, error: "resend_no_configurado" }, 200);
+  }
+  if (!envioPermitido([auth.userEmail])) {
+    return json({ ok: false, error: MOTIVO_DEMO, message: "En la demo solo salen correos a CORREOS_DEMO_PERMITIDOS." }, 200);
   }
 
   try {

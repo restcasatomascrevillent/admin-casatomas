@@ -162,6 +162,7 @@ import {
   type EstadoDobleOptin,
 } from "./reglas.ts";
 import { clienteConAuditoria, conAuditoriaDePeticion } from "../_shared/audit-client.ts";
+import { envioPermitido, MOTIVO_DEMO } from "../_shared/correos-demo.ts";
 import { direccionSinReserva } from "../_shared/mensajes-reserva.ts";
 import { dominioRespuestas } from "../_shared/reply-to-reserva.ts";
 import {
@@ -691,6 +692,11 @@ async function sendEmail(to: string, subject: string, htmlBody: string, replyTo?
   if (!RESEND_API_KEY || !resend) {
     console.error("[EMAIL] RESEND_API_KEY no configurado — email no enviado");
     return { ok: false, error: "resend_not_configured" };
+  }
+  // Demo (19/12/2026): solo a CORREOS_DEMO_PERMITIDOS.
+  if (!envioPermitido([to])) {
+    console.warn("[EMAIL] demo: destinatario no permitido — email no enviado");
+    return { ok: false, error: MOTIVO_DEMO };
   }
   try {
     const { error } = await resend.emails.send({ from: RESEND_FROM_EMAIL, to: [to], subject, html: htmlBody, ...(replyTo ? { reply_to: replyTo } : {}) });
