@@ -67,6 +67,7 @@ vi.mock("@/components/carta/InterruptoresFotosPlatos", () => ({ InterruptoresFot
 vi.mock("@/hooks/useUserRole", () => ({ useCanAccessSection: () => ({ canAccess: true, loading: false }) }));
 
 import TabCarta from "../tabs/TabCarta";
+import { MemoryRouter } from "react-router-dom";
 
 beforeAll(() => {
   window.HTMLElement.prototype.scrollIntoView = vi.fn();
@@ -81,7 +82,7 @@ beforeAll(() => {
 beforeEach(() => vi.clearAllMocks());
 
 function abrirVinos() {
-  render(<TabCarta />);
+  render(<MemoryRouter><TabCarta /></MemoryRouter>);
   fireEvent.mouseDown(screen.getByRole("tab", { name: /Vinos/ }));
   fireEvent.click(screen.getByRole("tab", { name: /Vinos/ }));
 }
@@ -166,7 +167,7 @@ describe("Carta para imprimir (PDF A5/A4)", () => {
   };
 
   it("sale en la barra de Platos y en la de Vinos, no en Bebidas ni en Cócteles", () => {
-    render(<TabCarta />);
+    render(<MemoryRouter><TabCarta /></MemoryRouter>);
     expect(boton()).toBeInTheDocument();
     abrirSeccion(/Vinos/);
     expect(boton()).toBeInTheDocument();
@@ -187,7 +188,7 @@ describe("Barra de botones de la carta: jerarquía y grupos", () => {
   const nombresHerramientas = () => within(herramientas()).getAllByRole("button").map((b) => b.getAttribute("aria-label"));
 
   it("«Añadir …» es la única principal (rellena); «PDF Carta» y «Ajustar precios» van juntas en el grupo de herramientas", () => {
-    render(<TabCarta />);
+    render(<MemoryRouter><TabCarta /></MemoryRouter>);
     const anadir = within(barra()).getByRole("button", { name: "Añadir plato" });
     expect(anadir.className).toContain("bg-primary");
     expect(nombresHerramientas()).toEqual(["PDF Carta", "Ajustar precios"]);
@@ -198,7 +199,7 @@ describe("Barra de botones de la carta: jerarquía y grupos", () => {
   });
 
   it("en Vinos, «Varias botellas» va con «Añadir vino» (señalado para el tour) y no entre las herramientas", () => {
-    render(<TabCarta />);
+    render(<MemoryRouter><TabCarta /></MemoryRouter>);
     abrirSeccion(/Vinos/);
     const anadir = within(barra()).getByRole("button", { name: "Añadir vino" });
     const grupoAnadir = barra().querySelector<HTMLElement>('[data-tour="gw-carta-vinos-foto"]')!;
@@ -208,7 +209,7 @@ describe("Barra de botones de la carta: jerarquía y grupos", () => {
   });
 
   it("en Bebidas solo queda «Ajustar precios» de herramienta, en la misma fila que «Añadir bebida» en el móvil", () => {
-    render(<TabCarta />);
+    render(<MemoryRouter><TabCarta /></MemoryRouter>);
     abrirSeccion(/Bebidas/);
     expect(nombresHerramientas()).toEqual(["Ajustar precios"]);
     expect(herramientas().className).toContain("col-span-1");
