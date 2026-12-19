@@ -423,3 +423,10 @@ verify_jwt = true
 # x-ocr-secret) o el super admin con su JWT: pg_net no lleva JWT. Ver supabase/functions/logs-drive/manejador.ts.
 [functions.logs-drive]
 verify_jwt = false
+
+# Revisión diaria del chat IA de Facturas (cada mañana, migración 20270102100000_chat_ia_revision_diaria): repite
+# las consultas de cada respuesta del día anterior y otra IA valora si fue correcta. La llama pg_cron
+# (chat_ia_revision_disparar, x-ocr-secret) o un usuario con «Editar» en Facturas: pg_net no lleva JWT.
+# Ver supabase/functions/revisar-chat-ia/manejador.ts.
+[functions.revisar-chat-ia]
+verify_jwt = false

@@ -95,6 +95,8 @@ export const FUNCIONES: Readonly<Record<string, FuncionServidor>> = {
     "alguna factura larga tarda más en leerse", "se retoma sola cada minuto", undefined, FACTURAS),
   "chat-facturas": panel("Facturas", "el asistente de compras (chat de Facturas)", "contesta a las preguntas sobre compras y facturas en el chat del panel",
     "el chat de Facturas puede no contestar", null, "hay que volver a preguntar"),
+  "revisar-chat-ia": panel("Facturas", "la revisión diaria del chat de Facturas", "revisa cada mañana si las respuestas del chat de Facturas del día anterior fueron correctas",
+    "la revisión del chat de un día puede salir más tarde", "se reintenta sola cada 10 minutos"),
   "importar-factura-historica": panel("Facturas", "la importación de facturas antiguas", "pasa al panel las facturas del histórico",
     "alguna factura del histórico puede no haberse importado"),
   "facturas-original": panel("Facturas", "la vista del original de una factura", "enseña el original de la factura guardado en Google Drive",
