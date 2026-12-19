@@ -98,7 +98,9 @@ import { COLORES_MESA, estadoColorMovil } from "@/lib/reservas/coloresMesa";
 import { configServicioSalaDesde, type ReservaMesaServicio } from "@/lib/reservas/servicioSala";
 import { turnoDeHora } from "@/lib/reservas/asignacionMesas";
 import { ESTADOS_RESERVA, type EstadoReserva } from "@/lib/reservas/estadosReserva";
-import { etiquetaDiaReservasCorta, sumarDias, turnoPorDefecto, type FiltroTurnoHoy } from "@/lib/reservas/vistaHoy";
+import { coincideFiltroHoy, etiquetaDiaReservasCorta, sumarDias, turnoPorDefecto, type FiltroTurnoHoy } from "@/lib/reservas/vistaHoy";
+import { BuscarEnOtrosDias, useOtrosDiasBusqueda } from "@/components/reservas/BuscarEnOtrosDias";
+import type { ReservaEncontrada } from "@/hooks/useBusquedaReservas";
 import {
   estadoMesasHoy,
   candidatasParaMesa,
@@ -287,6 +289,19 @@ export function VistaHoyMovil({
       columna ? listaHoyEscritorio([...(reservas ?? []), ...(canceladas ?? [])], mesasDe, minutoAhora, { busqueda, filtroTurno }) : null,
     [columna, reservas, canceladas, mesasDe, minutoAhora, busqueda, filtroTurno],
   );
+  // La lupa también mira otros días (17/12/2026, petición del dueño; `BuscarEnOtrosDias.tsx`). Solo en el móvil:
+  // en escritorio lo pinta `VistaHoy`, bajo su buscador. Sin letras (o en escritorio) no consulta nada.
+  const { otras: otrosDias } = useOtrosDiasBusqueda(!columna && dia ? busqueda : "", { fechaVista: fecha, hoy: dia?.hoy ?? fecha });
+  const hayEnElDia = useMemo(
+    () =>
+      !!busqueda.trim() &&
+      [...(reservas ?? []), ...(canceladasMovil ?? [])].some((r) => coincideFiltroHoy(r, { busqueda, filtroTurno: "todo" })),
+    [busqueda, reservas, canceladasMovil],
+  );
+  const irAReserva = (r: ReservaEncontrada) => {
+    dia?.onCambiar(r.fecha);
+    setFiltroTurno(turnoDeHora(r.hora));
+  };
   const [señaladaRaton, setSeñaladaRaton] = useState<string | null>(null);
   // Solo lo que está POR LLEGAR (07/11/2026, petición del dueño): las ya sentadas no salen en la lista; liberar o
   // cambiar su mesa sigue en «Mesas».
@@ -379,6 +394,13 @@ export function VistaHoyMovil({
             placeholder="Buscar por nombre o teléfono…"
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
+            onKeyDown={(e) => {
+              // «Intro»: si este día no tiene ninguna, a la primera de otro día.
+              if (e.key === "Enter" && !hayEnElDia && otrosDias.length > 0) {
+                e.preventDefault();
+                irAReserva(otrosDias[0]);
+              }
+            }}
             className="h-11 pl-9 pr-12"
             aria-label="Buscar reservas"
           />
@@ -396,6 +418,9 @@ export function VistaHoyMovil({
             <X className="h-5 w-5" aria-hidden="true" />
           </Button>
         </div>
+      )}
+      {!columna && buscando && dia && (
+        <BuscarEnOtrosDias otras={otrosDias} hoy={dia.hoy} hayEnElDia={hayEnElDia} onIr={irAReserva} />
       )}
 
       {!columna && (

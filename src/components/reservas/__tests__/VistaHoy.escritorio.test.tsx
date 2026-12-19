@@ -16,6 +16,16 @@ const h = vi.hoisted(() => ({
   respuesta: "ok" as "ok" | "pendiente" | "error",
   /** «Editar» en Reservas (06/11/2026: con solo «Ver», ni «Organizar» ni «Sin reserva»). */
   puedeEditar: true,
+  /** Lo que encuentra la lupa en todas las fechas (17/12/2026: «Está en…» otros días). */
+  encontradas: [] as Record<string, unknown>[],
+}));
+
+vi.mock("@/hooks/useBusquedaReservas", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/useBusquedaReservas")>()),
+  useBuscarReservas: (texto: string) => {
+    const termino = texto.trim().length >= 2 ? texto.trim() : null;
+    return { data: termino ? h.encontradas : undefined, isError: false, termino, escribiendo: false, limite: 100 };
+  },
 }));
 
 vi.mock("@/integrations/supabase/client", () => ({
@@ -136,7 +146,10 @@ beforeEach(() => {
     { id: "r2", nombre: "Luis", hora: "21:00:00", numero_comensales: 4, estado: "confirmada", espacio_id: null, marca: "casa_tomas" },
   ];
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  h.encontradas = [];
+});
 
 describe("Hoy de escritorio · sin kanban: lista a la izquierda y plano fijo", () => {
   it("no monta el kanban ni el selector «Kanban | Plano», ni aunque se hubiera guardado «kanban»", () => {
@@ -226,5 +239,50 @@ describe("Hoy · solo «Ver»", () => {
     expect(screen.queryByRole("button", { name: /Organizar/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /Sin reserva/ })).toBeNull();
     expect(screen.queryByRole("note")).toBeNull();
+  });
+
+  describe("la lupa salta al día de la reserva buscada (17/12/2026)", () => {
+    const otroDia = { id: "r9", fecha: "2027-01-09", hora: "21:30:00", nombre: "Marta Pérez", telefono: "600111222", email: null, numero_comensales: 6, estado: "confirmada", espacio_id: null, notas_cliente: null };
+
+    it("si la reserva es de otro día, la ofrece y al tocarla va a ese día y a su turno, con la búsqueda puesta", () => {
+      h.encontradas = [otroDia];
+      montar();
+      fireEvent.change(screen.getByRole("textbox", { name: "Buscar reservas" }), { target: { value: "marta" } });
+      const zona = screen.getByTestId("buscar-otros-dias");
+      expect(zona).toHaveTextContent("Este día no hay ninguna. Está en:");
+      fireEvent.click(within(zona).getByRole("button", { name: /Marta Pérez/ }));
+      expect(screen.getByTestId("dia-reservas")).toHaveTextContent("9 ene");
+      expect(screen.getByTestId("vista-lista")).toHaveAttribute("data-busqueda", "marta");
+      expect(screen.getByTestId("vista-lista")).toHaveAttribute("data-turno", "cena");
+      // Ya en ese día, la reserva no se vuelve a ofrecer.
+      expect(screen.queryByTestId("buscar-otros-dias")).toBeNull();
+    });
+
+    it("«Intro» en el buscador lleva a la primera si en el día que se ve no hay ninguna", () => {
+      h.encontradas = [otroDia];
+      montar();
+      const caja = screen.getByRole("textbox", { name: "Buscar reservas" });
+      fireEvent.change(caja, { target: { value: "marta" } });
+      fireEvent.keyDown(caja, { key: "Enter" });
+      expect(screen.getByTestId("dia-reservas")).toHaveTextContent("9 ene");
+    });
+
+    it("si también está en el día que se ve, «Intro» no se mueve y el aviso dice «También en otros días»", async () => {
+      h.encontradas = [{ ...otroDia, nombre: "Ana Ruiz" }];
+      montar();
+      await waitFor(() => expect(screen.getByTestId("vista-lista")).toHaveAttribute("data-reservas", "2"));
+      const caja = screen.getByRole("textbox", { name: "Buscar reservas" });
+      fireEvent.change(caja, { target: { value: "ana" } });
+      expect(screen.getByTestId("buscar-otros-dias")).toHaveTextContent("También en otros días:");
+      fireEvent.keyDown(caja, { key: "Enter" });
+      expect(screen.getByTestId("dia-reservas")).toHaveTextContent(/^Hoy/);
+    });
+
+    it("con menos de 2 letras no ofrece nada", () => {
+      h.encontradas = [otroDia];
+      montar();
+      fireEvent.change(screen.getByRole("textbox", { name: "Buscar reservas" }), { target: { value: "m" } });
+      expect(screen.queryByTestId("buscar-otros-dias")).toBeNull();
+    });
   });
 });

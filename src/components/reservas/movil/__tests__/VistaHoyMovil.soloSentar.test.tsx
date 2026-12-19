@@ -41,6 +41,15 @@ vi.mock("@/hooks/useAjustesMesaServicio", () => ({
   useGuardarAjustesMesa: () => ({ mutateAsync: async () => undefined }),
 }));
 vi.mock("@/components/reservas/SentarSinReserva", () => ({ BotonSentarSinReserva: () => <button type="button">Sin reserva</button> }));
+// La lupa en todas las fechas (17/12/2026): lo que «encuentra» cada prueba.
+const lupa = vi.hoisted(() => ({ encontradas: [] as Record<string, unknown>[] }));
+vi.mock("@/hooks/useBusquedaReservas", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/useBusquedaReservas")>()),
+  useBuscarReservas: (texto: string) => {
+    const termino = texto.trim().length >= 2 ? texto.trim() : null;
+    return { data: termino ? lupa.encontradas : undefined, isError: false, termino, escribiendo: false, limite: 100 };
+  },
+}));
 
 import { VistaHoyMovil } from "@/components/reservas/movil/VistaHoyMovil";
 import { SidebarProvider } from "@/components/ui/sidebar";
@@ -134,6 +143,43 @@ describe("VistaHoyMovil · día y «Nueva reserva» en el móvil (17/11/2026)", 
   it("sin `dia` ni alta (pruebas sueltas, columna de escritorio) la fila no se pinta", () => {
     montar();
     expect(screen.queryByTestId("hoy-movil-dia")).toBeNull();
+  });
+});
+
+describe("VistaHoyMovil · la lupa salta al día de la reserva buscada (17/12/2026)", () => {
+  afterEach(() => {
+    lupa.encontradas = [];
+  });
+  const otroDia = { id: "z", fecha: "2026-11-14", hora: "21:30:00", nombre: "Marta Pérez", telefono: null, email: null, numero_comensales: 6, estado: "confirmada", espacio_id: null, notas_cliente: null };
+  const montarLupa = (onCambiar = vi.fn()) => {
+    const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={cliente}>
+        <VistaHoyMovil reservas={[res("a", "Ana Espera", "confirmada")] as never[]} fecha="2026-11-07" dia={{ hoy: "2026-11-07", onCambiar }} />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
+    return onCambiar;
+  };
+
+  it("ofrece la reserva de otro día y al tocarla pasa a ese día y a su turno", () => {
+    lupa.encontradas = [otroDia];
+    const onCambiar = montarLupa();
+    fireEvent.change(screen.getByRole("textbox", { name: "Buscar reservas" }), { target: { value: "marta" } });
+    const zona = screen.getByTestId("buscar-otros-dias");
+    expect(zona).toHaveTextContent("Este día no hay ninguna. Está en:");
+    fireEvent.click(within(zona).getByRole("button", { name: /Marta Pérez/ }));
+    expect(onCambiar).toHaveBeenLastCalledWith("2026-11-14");
+    expect(screen.getByRole("combobox", { name: "Turno" })).toHaveTextContent("Cena");
+  });
+
+  it("«Intro» lleva a la primera cuando en el día no hay ninguna", () => {
+    lupa.encontradas = [otroDia];
+    const onCambiar = montarLupa();
+    const caja = screen.getByRole("textbox", { name: "Buscar reservas" });
+    fireEvent.change(caja, { target: { value: "marta" } });
+    fireEvent.keyDown(caja, { key: "Enter" });
+    expect(onCambiar).toHaveBeenLastCalledWith("2026-11-14");
   });
 });
 
