@@ -257,6 +257,9 @@ jobs:
       - name: Canal de los avisos de reserva (email o WhatsApp) y rollback (PGlite)
         if: env.COMPLETA == 'true'
         run: npm run test:canal-avisos:db
+      - name: Tareas programadas en Tickets, solo el super admin y rollback (PGlite)
+        if: env.COMPLETA == 'true'
+        run: npm run test:tareas-programadas:db
       - name: Versiones de migración sin repetir (salvo las históricas)
         if: env.COMPLETA == 'true'
         run: npm run test:migraciones

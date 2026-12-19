@@ -107,6 +107,7 @@
     "test:logs-drive:db": "node scripts/test-logs-drive.mjs",
     "test:conocimiento:db": "node scripts/test-conocimiento-facturas.mjs",
     "test:chat-ia-revision:db": "node scripts/test-chat-ia-revision.mjs",
+    "test:tareas-programadas:db": "node scripts/test-tareas-programadas.mjs",
     "test:mensajes-reserva:db": "node scripts/test-mensajes-reserva.mjs"
   },
   "dependencies": {
