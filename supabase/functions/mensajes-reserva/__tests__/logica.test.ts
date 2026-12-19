@@ -117,3 +117,12 @@ describe("mensajes-reserva", () => {
     expect((await manejar(new Request("https://x", { method: "GET" }), deps())).status).toBe(405);
   });
 });
+
+describe("mensajes-reserva en la demo", () => {
+  it("a un destinatario no permitido no envía", async () => {
+    const res = await manejar(pedir({ reserva_id: R, texto: "hola", responder_a: M }), deps({ permitido: () => false }));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: "demo_destinatario_no_permitido" });
+    expect(fetchResend).not.toHaveBeenCalled();
+  });
+});
