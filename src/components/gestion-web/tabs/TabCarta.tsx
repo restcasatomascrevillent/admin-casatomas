@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Plus, Loader2, Percent, Search, X, ArrowUpDown } from "lucide-react";
@@ -51,6 +52,8 @@ import { InterruptorCartaBebidas } from "@/components/carta/InterruptorCartaBebi
 import { InterruptoresFotosPlatos } from "@/components/carta/InterruptoresFotosPlatos";
 
 type Seccion = "platos" | "bebidas" | "vinos" | "cocteles";
+const SECCIONES: readonly Seccion[] = ["platos", "bebidas", "vinos", "cocteles"];
+const esSeccion = (v: string | null): v is Seccion => !!v && (SECCIONES as readonly string[]).includes(v);
 type FiltroEstado = FiltroVisibilidad;
 
 // Cerrado, el desplegable dice qué filtra (como en Reservas, «Estado»): en Vinos
@@ -87,7 +90,20 @@ export default function TabCarta() {
   const { vinos, isLoading: isLoadingVinos, categorias: categoriasVinos, guardarOrden: guardarOrdenVinos } = useVinos();
   const { cocteles, isLoading: isLoadingCocteles, categorias: categoriasCocteles, guardarOrden: guardarOrdenCocteles } = useCocteles();
 
-  const [seccionActiva, setSeccionActiva] = useState<Seccion>("platos");
+  // La sección va en la URL (`?seccion=vinos`) y cada cambio entra en el historial (19/12/2026,
+  // Susana con Android): «Atrás» vuelve a la sección de antes (de Vinos a Platos) en vez de
+  // salirse del Gestor Web. Sin `?seccion`, Platos, como siempre.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const seccionUrl = searchParams.get("seccion");
+  const seccionActiva: Seccion = esSeccion(seccionUrl) ? seccionUrl : "platos";
+  const setSeccionActiva = (valor: Seccion) => {
+    if (valor === seccionActiva) return;
+    setSearchParams((prev) => {
+      const p = new URLSearchParams(prev);
+      p.set("seccion", valor);
+      return p;
+    });
+  };
   const [categoriaPlatos, setCategoriaPlatos] = useState<string>("");
   const [categoriaBebidas, setCategoriaBebidas] = useState<string>("");
   // Vinos: píldoras por tipo y denominación como en la carta de la web (04/11/2026); empieza en «Todos».
@@ -105,6 +121,15 @@ export default function TabCarta() {
   const [dialogVinoOpen, setDialogVinoOpen] = useState(false);
   const [dialogCoctelOpen, setDialogCoctelOpen] = useState(false);
   const [dialogAjustePreciosOpen, setDialogAjustePreciosOpen] = useState(false);
+
+  // Al cambiar de sección (con la pestaña o con «Atrás»): sale de «Ordenar», y Platos no tiene
+  // los filtros de Touza.
+  useEffect(() => {
+    setOrdenando(false);
+    if (seccionActiva === "platos") {
+      setFiltroEstado((f) => (f === "activos_touza" || f === "inactivos_touza" ? "todos" : f));
+    }
+  }, [seccionActiva]);
 
   const isLoading = isLoadingPlatos || isLoadingBebidas || isLoadingVinos || isLoadingCocteles;
 
@@ -282,11 +307,7 @@ export default function TabCarta() {
       <Tabs
         value={seccionActiva}
         onValueChange={(value) => {
-          setSeccionActiva(value as Seccion);
-          setOrdenando(false);
-          if (value === "platos" && (filtroEstado === "activos_touza" || filtroEstado === "inactivos_touza")) {
-            setFiltroEstado("todos");
-          }
+          if (esSeccion(value)) setSeccionActiva(value);
         }}
         className="w-full space-y-4"
       >
