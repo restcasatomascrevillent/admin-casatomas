@@ -153,6 +153,7 @@ SUPABASE_SECRET_KEYS    SUPABASE_SERVICE_ROLE_KEY   SUPABASE_URL
 | `CHAT_WEB_ALLOWED_ORIGIN` | `chat-web` | Cae a `"*"`: CORS abierto a cualquier origen (`index.ts:64`). Ponle `https://restaurantecasatomascrevillente.es`. |
 | `RESERVAS_WEB_ALLOWED_ORIGIN` | `reservas-web` | Cae a `"*"` (`index.ts:50`). Mismo dominio que el anterior. |
 | `ALLOWED_ORIGIN` | `vapi-analytics` | Cae a `"*"` (`index.ts:28`). Ponle la URL del panel. |
+| `RESERVAS_REPLY_DOMAIN` | `emails-reserva`, `reservas-web`, `mensajes-reserva` | Sin él los correos de reserva salen **sin `reply_to`**, como antes: el cliente responde a la dirección de envío y la respuesta no llega al panel. Valor: `recibir.restaurantecasatomascrevillente.es` (subdominio con *Receiving* activado en Resend y su MX en Hostinger). Primero en la demo, luego en producción. Ver `docs/funcionalidades/mensajes-reserva.md`. |
 
 ### 0.C — Opcionales (fallback sano, decisión del dueño)
 

@@ -21,6 +21,7 @@ import {
   type DecisionBajaNewsletter,
 } from "./newsletter.ts";
 import { clienteConAuditoria, conAuditoriaDePeticion } from "../_shared/audit-client.ts";
+import { guardarRespuestaCliente } from "./respuestas.ts";
 const createClient = clienteConAuditoria(createClientBase, "resend-webhook");
 
 // ============================================================================
@@ -97,6 +98,10 @@ interface ResendWebhookEvent {
     email_id?: string;
     from?: string;
     to?: string[];
+    /** email.received: copia y direcciones a las que se reenvió (cabeceras Received). */
+    cc?: string[];
+    received_for?: string[];
+    message_id?: string;
     id?: string;
     email?: string;
     unsubscribed?: boolean;
@@ -298,8 +303,24 @@ serve(conAuditoriaDePeticion("resend-webhook", createClientBase, async (req: Req
       }
     }
 
+    // ------------------------------------------------------------------
+    // RESPUESTA DEL CLIENTE (17/12/2026): email.received a reserva-<token>@…
+    // → se guarda en mensajes_reserva (o «sin asignar») y avisa en la campana
+    // y en Telegram › Reservas.
+    // Best-effort: nunca cambia la respuesta 200 (el evento ya está archivado).
+    // ------------------------------------------------------------------
+    let respuestaCliente: string | null = null;
+    if (event.type === "email.received" && event.data.email_id) {
+      try {
+        respuestaCliente = await guardarRespuestaCliente(supabase, event);
+      } catch (err) {
+        console.error("[resend-webhook] Error guardando la respuesta del cliente (evento ya archivado):", err instanceof Error ? err.message : err);
+      }
+    }
+
     return jsonResponse({
       success: true,
+      respuesta_cliente: respuestaCliente,
       event_id: data.id,
       baja_newsletter: bajaNewsletter,
       tipo: tipoEvento,
@@ -518,3 +539,4 @@ async function darDeBajaNewsletter(supabase: SupabaseClient, d: DecisionBajaNews
   }
   return actualizadas?.length ?? 0;
 }
+
