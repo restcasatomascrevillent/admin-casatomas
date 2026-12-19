@@ -4,6 +4,7 @@ import { recortarFoto, type RecorteNormalizado } from "./recorteFoto";
 import type { ResultadoFotoCarta } from "./fotoCartaVino";
 import { mensajeErrorFuncion } from "@/hooks/useEnviarNewsletter";
 import type { PuntuacionEtiqueta } from "./parker/parker";
+import { apuntarLectura, asociarFotoALectura, miniaturaDeFoto, nuevoIdLectura, registrarControl } from "@/lib/control/registrar";
 
 export interface FuentePrecioMercado {
   tienda: string;
@@ -111,8 +112,59 @@ export function motivoLecturaVino(mensaje: string | null | undefined): string {
   return m || "La IA no ha devuelto datos";
 }
 
+/**
+ * Deja en Auditoría → Control cómo fue la lectura: la foto que se le dio (en
+ * pequeño), lo que leyó o el motivo del fallo. En segundo plano; nunca lanza.
+ */
+function registrarLectura(id: string, foto: Blob, inicio: number, resultado: { datos: DatosVinoFoto } | { error: unknown }): void {
+  void (async () => {
+    const miniatura = await miniaturaDeFoto(foto);
+    const ok = "datos" in resultado;
+    const d = ok ? resultado.datos : null;
+    registrarControl("lector_etiqueta_vino", null, {
+      lectura_id: id,
+      resultado: ok ? (d?.nombre ? (d.identificacion_ambigua ? "aviso" : "completada") : "aviso") : "fallida",
+      nombre: d?.nombre ?? null,
+      error: ok ? null : resultado.error instanceof Error ? resultado.error.message : String(resultado.error ?? ""),
+      aviso: d && !d.nombre ? "La IA no ha sacado el nombre del vino" : (d?.motivo_ambiguedad ?? null),
+      duracion_ms: Math.round(performance.now() - inicio),
+      miniatura,
+      datos: d
+        ? {
+            nombre: d.nombre,
+            bodega: d.bodega ?? null,
+            anada: typeof d.anada === "number" ? String(d.anada) : d.sin_anada ? "sin añada" : null,
+            categoria: d.categoria,
+            denominacion_origen: d.denominacion_origen,
+            ubicacion_region: d.ubicacion_region,
+            ubicacion_pais: d.ubicacion_pais,
+            precio_sugerido: precioSugerido(d),
+            identificacion_ambigua: d.identificacion_ambigua ?? null,
+            motivo_ambiguedad: d.motivo_ambiguedad ?? null,
+          }
+        : null,
+    });
+  })();
+}
+
 /** Manda la foto (reducida) a `extraer-vino-foto`. Lanza Error con el motivo real si falla. */
 async function invocarExtraccion(file: File, categorias: string[]): Promise<{ datos: DatosVinoFoto; reducida: Blob }> {
+  const idLectura = nuevoIdLectura();
+  const inicio = performance.now();
+  apuntarLectura(idLectura, file);
+  let reducida: Blob = file;
+  try {
+    const r = await extraer(file, categorias);
+    reducida = r.reducida;
+    registrarLectura(idLectura, reducida, inicio, { datos: r.datos });
+    return r;
+  } catch (e) {
+    registrarLectura(idLectura, reducida, inicio, { error: e });
+    throw e;
+  }
+}
+
+async function extraer(file: File, categorias: string[]): Promise<{ datos: DatosVinoFoto; reducida: Blob }> {
   const r = await redimensionarFoto(file);
   const imagen = await aDataUrl(r.blob);
   // Diagnóstico desde el móvil (chrome://inspect): qué se manda realmente a la IA.
@@ -153,5 +205,8 @@ export async function leerDatosVinoDeFoto(file: File, categorias: string[]): Pro
 export async function leerVinoDeFoto(file: File, categorias: string[]): Promise<VinoDesdeFoto> {
   const { datos, reducida } = await invocarExtraccion(file, categorias);
   const blob = await recortarFoto(reducida, datos.recorte);
-  return { datos, foto: new File([blob], "botella.jpg", { type: "image/jpeg" }) };
+  const foto = new File([blob], "botella.jpg", { type: "image/jpeg" });
+  // La foto encuadrada es la que guarda el lote: así el control une lectura y foto final.
+  asociarFotoALectura(file, foto);
+  return { datos, foto };
 }
