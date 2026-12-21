@@ -361,6 +361,7 @@ interface FilaAuditoriaProps {
   abierta: boolean;
   onToggle: () => void;
   onRevertir: (entrada: AuditLogEntry) => void;
+  sinRevertir?: boolean;
 }
 
 /**
@@ -369,7 +370,7 @@ interface FilaAuditoriaProps {
  * la hora. En el móvil todo va en una columna; desde 768 px quién va en su
  * propia columna para poder repasar la lista por persona.
  */
-function FilaAuditoria({ grupo, abierta, onToggle, onRevertir }: FilaAuditoriaProps) {
+function FilaAuditoria({ grupo, abierta, onToggle, onRevertir, sinRevertir }: FilaAuditoriaProps) {
   const entrada = grupo.entradas[0];
   const ui = ACCION_UI[grupo.accion] ?? ACCION_UI.actualizar;
   const evento = tipoEvento(entrada);
@@ -487,7 +488,7 @@ function FilaAuditoria({ grupo, abierta, onToggle, onRevertir }: FilaAuditoriaPr
           {grupo.entradas.map((e) => (
             <div key={e.id} className="space-y-3">
               <DetalleEntrada entrada={e} />
-              {puedeRevertir(e) && (
+              {!sinRevertir && puedeRevertir(e) && (
                 <Button
                   variant="outline"
                   size="sm"
@@ -515,6 +516,11 @@ export interface TablaEntradasAuditoriaProps {
    * lo dice el bloque.
    */
   separarPorDia?: boolean;
+  /**
+   * Sin el botón «Revertir este cambio»: para registros leídos de la copia de
+   * Drive, que ya no están en la base de datos.
+   */
+  sinRevertir?: boolean;
 }
 
 /** Lista plana de registros (un separador fino entre filas, sin tarjetas dentro de tarjetas). */
@@ -523,6 +529,7 @@ export function TablaEntradasAuditoria({
   expandidas,
   onToggle,
   separarPorDia = false,
+  sinRevertir = false,
 }: TablaEntradasAuditoriaProps) {
   const [revertir, setRevertir] = useState<AuditLogEntry | null>(null);
   let diaAnterior = "";
@@ -546,6 +553,7 @@ export function TablaEntradasAuditoria({
                 abierta={expandidas.has(grupo.key)}
                 onToggle={() => onToggle(grupo.key)}
                 onRevertir={setRevertir}
+                sinRevertir={sinRevertir}
               />
             </Fragment>
           );
