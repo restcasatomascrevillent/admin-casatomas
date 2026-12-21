@@ -1,4 +1,4 @@
-import { BookOpen, Camera, ChefHat, FileText, Megaphone, MessagesSquare, Salad, Wine, type LucideIcon } from "lucide-react";
+import { BookOpen, CalendarClock, Camera, ChefHat, FileText, Megaphone, MessagesSquare, Salad, Wine, type LucideIcon } from "lucide-react";
 import type { CategoriaControl } from "@/lib/control/calendario";
 
 /** Icono y color de cada categoría del control (el mismo en el calendario y en la ventana del día). */
@@ -42,5 +42,10 @@ export const ESTILO_CATEGORIA: Record<CategoriaControl, { icono: LucideIcon; chi
     icono: BookOpen,
     chip: "bg-slate-200 text-slate-900 dark:bg-slate-800 dark:text-slate-200",
     punto: "bg-slate-500",
+  },
+  tareas: {
+    icono: CalendarClock,
+    chip: "bg-teal-100 text-teal-900 dark:bg-teal-950/60 dark:text-teal-200",
+    punto: "bg-teal-600",
   },
 };
