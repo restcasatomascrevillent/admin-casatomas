@@ -1,3 +1,4 @@
+import { enlazarCopiaDeFoto } from "@/lib/control/registrar";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { avisoSinFondoCarta, quitarFondo, type ProgresoRecorte, type ResultadoFotoCarta } from "../fotoCartaVino";
 import { componerFotoCarta, fondoPorDefecto, type NombreTema, type TipoFotoCarta } from "../composicionCarta";
@@ -169,7 +170,10 @@ export function useFotoCarta(tipo: TipoFotoCarta) {
           console.warn("[recorte] no se pudo reducir la foto; se sigue con la original", e);
         }
         if (turno.current !== yo) return;
-        if (base !== foto) setPrevia(base);
+        if (base !== foto) {
+          enlazarCopiaDeFoto(foto, base); // Control: la lectura de la copia reducida es la de esta foto
+          setPrevia(base);
+        }
         if (antes) {
           try {
             await antes(base);

@@ -43,6 +43,11 @@ export function DetalleEventoControl({ evento }: { evento: EventoControl }) {
       return (
         <div className="space-y-3">
           <FotosControl foto={d.foto} subida={d.miniatura} etiquetaSubida="Foto que leyó la IA" />
+          {d.lecturaId && !d.foto && (
+            <p className="break-all text-xs text-muted-foreground">
+              Identificador de la lectura: {d.lecturaId}. Aún no se ha guardado ningún vino con esta lectura.
+            </p>
+          )}
           {d.error && <p className="rounded-md bg-destructive/10 p-2 text-sm text-destructive">Motivo del fallo: {d.error}</p>}
           {d.aviso && <p className="rounded-md bg-amber-50 p-2 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">{d.aviso}</p>}
           {leidos.length > 0 && (

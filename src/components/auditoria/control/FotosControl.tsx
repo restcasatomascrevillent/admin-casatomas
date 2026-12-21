@@ -57,6 +57,7 @@ export function FotosControl({ foto, subida, etiquetaSubida = "Foto subida" }: {
           {foto.recorte && <li>{TEXTO_RECORTE[foto.recorte] ?? foto.recorte}{foto.eleccion === "original" ? " · se eligió «Usar foto original»" : ""}</li>}
           {foto.originalEnDrive !== null && <li>{foto.originalEnDrive ? "Original guardado en Drive" : "El original NO se guardó en Drive"}</li>}
           {foto.aviso && <li className="text-amber-700 dark:text-amber-300">{foto.aviso}</li>}
+          {foto.lecturaId && <li className="break-all">Identificador de la subida: {foto.lecturaId}</li>}
         </ul>
       )}
     </div>

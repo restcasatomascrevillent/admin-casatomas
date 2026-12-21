@@ -67,14 +67,19 @@ export function registrarControl(tipo: TipoControl, registro: string | null, det
 }
 
 // ─── Lecturas de etiqueta → foto del vino guardado ─────────────────────────────
-// Para unir en el control «qué foto se leyó» con «qué foto ha quedado» en la
-// ficha del vino. Si el formulario guarda la misma foto que se leyó (lote), se
-// encuentra por la foto; si no (en el móvil se lee la foto reducida), se usa la
-// lectura más reciente aún sin usar de los últimos 30 minutos.
+// Identificador de traza (21/12/2026, Pablo: «un trace-id entre la subida de
+// vino y la lectura para poder unirlas»). Cada lectura de etiqueta tiene un id;
+// al guardar el vino, la foto lleva el id de la lectura de la que salió. La unión
+// es siempre por la propia foto, nunca por cercanía en el tiempo:
+//   · la foto que se leyó tal cual;
+//   · una copia suya (en el móvil se lee una copia reducida de la foto elegida):
+//     `enlazarCopiaDeFoto(original, copia)`;
+//   · la foto encuadrada que sale de la lectura en el lote: `asociarFotoALectura`.
+// Si se vuelve a leer la misma foto, vale la última lectura.
 
-const MS_LECTURA_VIGENTE = 30 * 60_000;
 const porFoto = new WeakMap<Blob, string>();
-const recientes: { id: string; en: number; usada: boolean }[] = [];
+/** Copia (reducida) → foto original de la que sale. */
+const originalDe = new WeakMap<Blob, Blob>();
 
 export function nuevoIdLectura(): string {
   const c = globalThis.crypto;
@@ -82,30 +87,31 @@ export function nuevoIdLectura(): string {
   return `l-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-/** Apunta que estas fotos son de la lectura `id`. */
-export function apuntarLectura(id: string, ...fotos: (Blob | null | undefined)[]): void {
-  for (const f of fotos) if (f) porFoto.set(f, id);
-  recientes.push({ id, en: Date.now(), usada: false });
-  while (recientes.length > 20) recientes.shift();
+/** `copia` es la misma foto que `original` (reducida para leerla o recortarla). */
+export function enlazarCopiaDeFoto(original: Blob, copia: Blob): void {
+  if (original === copia) return;
+  originalDe.set(copia, original);
+  const id = porFoto.get(copia);
+  if (id) porFoto.set(original, id);
 }
 
-/** Otra foto que sale de la misma lectura (la encuadrada del lote), sin contarla como lectura nueva. */
+/** Apunta que estas fotos (y las originales de las que son copia) son de la lectura `id`. */
+export function apuntarLectura(id: string, ...fotos: (Blob | null | undefined)[]): void {
+  for (const f of fotos) {
+    if (!f) continue;
+    porFoto.set(f, id);
+    const original = originalDe.get(f);
+    if (original) porFoto.set(original, id);
+  }
+}
+
+/** Otra foto que sale de la misma lectura (la encuadrada del lote). */
 export function asociarFotoALectura(deFoto: Blob, nueva: Blob): void {
   const id = porFoto.get(deFoto);
   if (id) porFoto.set(nueva, id);
 }
 
-/** La lectura de la que sale esta foto (y la marca como usada), o null. */
-export function lecturaDeFoto(foto: Blob | null | undefined, ahora = Date.now()): string | null {
-  const directa = foto ? porFoto.get(foto) : undefined;
-  const elegida = directa
-    ? recientes.find((r) => r.id === directa)
-    : [...recientes].reverse().find((r) => !r.usada && ahora - r.en <= MS_LECTURA_VIGENTE);
-  if (elegida) elegida.usada = true;
-  return directa ?? elegida?.id ?? null;
-}
-
-/** Solo para las pruebas. */
-export function _olvidarLecturas(): void {
-  recientes.length = 0;
+/** El id de la lectura de la que sale esta foto, o null si no se leyó. */
+export function lecturaDeFoto(foto: Blob | null | undefined): string | null {
+  return (foto && porFoto.get(foto)) || null;
 }

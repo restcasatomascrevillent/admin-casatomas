@@ -45,6 +45,8 @@ export type DatosControl =
       error: string | null;
       aviso: string | null;
       foto: FotoControl | null;
+      /** Identificador de traza: el mismo en la lectura y en la subida de la foto del vino. */
+      lecturaId?: string | null;
     }
   | { tipo: "foto"; foto: FotoControl }
   | { tipo: "cambio"; entrada: AuditLogEntry }
@@ -60,6 +62,8 @@ export interface FotoControl {
   eleccion: string | null;
   originalEnDrive: boolean | null;
   aviso: string | null;
+  /** Identificador de la lectura de etiqueta de la que salió esta foto (vinos). */
+  lecturaId?: string | null;
 }
 
 export interface EventoControl {
@@ -166,6 +170,7 @@ function fotoDesde(e: AuditLogEntry): FotoControl {
     eleccion: texto(d.eleccion),
     originalEnDrive: typeof d.original_en_drive === "boolean" ? d.original_en_drive : null,
     aviso: texto(d.aviso),
+    lecturaId: texto(d.lectura_id),
   };
 }
 
@@ -213,6 +218,7 @@ export function eventosDesdeAuditoria(entradas: AuditLogEntry[], nombres: Map<st
           error: texto(d.error),
           aviso: texto(d.aviso),
           foto: null,
+          lecturaId: texto(d.lectura_id),
         },
       };
       eventos.push(ev);
