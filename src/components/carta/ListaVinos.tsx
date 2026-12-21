@@ -34,6 +34,7 @@ import { resumenParker } from "./parker/parker";
 import { usePreciosCompraVinos } from "./usePreciosCompraVinos";
 import { PrecioCompraVino } from "./PrecioCompraVino";
 import { agruparPorFamilia } from "@/lib/familias-vino";
+import { useListaProgresiva } from "@/hooks/useListaProgresiva";
 
 // Aspect ratio de la tarjeta (ancho/alto) para el modo colapsado h-40
 const CARTA_CARD_ASPECT_RATIO = 300 / 160;
@@ -88,6 +89,24 @@ export function ListaVinos({ vinos, soloLectura = false, agruparPorBodega = fals
   const [fotosOcultas, setFotosOcultas] = useState<Set<string>>(() => new Set(vinos.map(v => v.id)));
   const [posicionVino, setPosicionVino] = useState<Vino | null>(null);
   const grupos = useMemo(() => (agruparPorBodega ? agruparPorFamilia(vinos) : null), [agruparPorBodega, vinos]);
+  // Se pinta por tramos (21/12/2026): con todos los vinos a la vez el móvil iba a tirones. Al
+  // cambiar de filtro o de agrupación (cambia el primer vino) se vuelve al primer tramo.
+  const { visibles, quedan, centinela } = useListaProgresiva(
+    vinos.length,
+    `${agruparPorBodega ? "bodega" : "tipo"}|${(grupos ? grupos[0]?.vinos[0]?.id : vinos[0]?.id) ?? ""}`,
+  );
+  const gruposVisibles = useMemo(() => {
+    if (!grupos) return null;
+    let libres = visibles;
+    const salida: { familia: string | null; total: number; vinos: Vino[] }[] = [];
+    for (const grupo of grupos) {
+      if (libres <= 0) break;
+      const trozo = grupo.vinos.slice(0, libres);
+      libres -= trozo.length;
+      salida.push({ familia: grupo.familia, total: grupo.vinos.length, vinos: trozo });
+    }
+    return salida;
+  }, [grupos, visibles]);
 
   // Las fotos empiezan ocultas en el panel; solo se ocultan las tarjetas que
   // aparecen por primera vez (antes, cualquier refresco volvía a ocultarlas
@@ -386,14 +405,14 @@ export function ListaVinos({ vinos, soloLectura = false, agruparPorBodega = fals
           <span>{EXPLICACION_CARTAS_VINO}</span>
         </p>
       )}
-      {grupos ? (
+      {gruposVisibles ? (
         <div className="space-y-6" data-testid="vinos-por-bodega">
-          {grupos.map((grupo) => (
+          {gruposVisibles.map((grupo) => (
             <section key={grupo.familia ?? "resto"} aria-label={grupo.familia ?? "Resto de vinos"} data-testid="grupo-bodega">
               <h3 className="mb-2 flex items-baseline gap-2 border-b pb-1 text-base font-semibold">
                 {grupo.familia ?? "Resto de vinos"}
                 <span className="text-sm font-normal text-muted-foreground">
-                  {grupo.vinos.length} {grupo.vinos.length === 1 ? "vino" : "vinos"}
+                  {grupo.total} {grupo.total === 1 ? "vino" : "vinos"}
                   {grupo.familia === null && " · cada uno de una bodega distinta"}
                 </span>
               </h3>
@@ -402,7 +421,12 @@ export function ListaVinos({ vinos, soloLectura = false, agruparPorBodega = fals
           ))}
         </div>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{vinos.map(tarjeta)}</div>
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{vinos.slice(0, visibles).map(tarjeta)}</div>
+      )}
+      {quedan > 0 && (
+        <div ref={centinela} className="py-4 text-center text-sm text-muted-foreground" data-testid="vinos-cargando-mas">
+          Cargando más vinos…
+        </div>
       )}
 
       {/* Con solo «Ver» no se monta nada de lo que escribe (borrar, foto, ficha de edición). */}
