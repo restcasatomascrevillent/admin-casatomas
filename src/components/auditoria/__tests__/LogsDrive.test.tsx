@@ -403,6 +403,66 @@ describe("Logs en Drive", () => {
     );
   });
 
+  it("en el móvil va plegado: pendientes, explicación y las semanas que no son la última", async () => {
+    const ancho = window.innerWidth;
+    window.innerWidth = 390;
+    try {
+      const otra = {
+        ...ARBOL.anios[0].meses[0].semanas[0],
+        nombre: "Semana 2026-11-30",
+        id: "sem_1130_xxx",
+      };
+      invoke.mockImplementation(async () => ({
+        data: {
+          ...ARBOL,
+          anios: [
+            {
+              ...ARBOL.anios[0],
+              meses: [
+                {
+                  ...ARBOL.anios[0].meses[0],
+                  semanas: [ARBOL.anios[0].meses[0].semanas[0], otra],
+                },
+              ],
+            },
+          ],
+        },
+        error: null,
+      }));
+      pintar();
+      // La última semana, abierta; la otra, solo su cabecera.
+      expect(
+        await screen.findAllByRole("button", { name: /^Abrir / }),
+      ).toHaveLength(2);
+      const cabecera = screen.getByRole("button", {
+        name: "Semana del 30 de nov al 6 de dic",
+      });
+      expect(cabecera).toHaveAttribute("aria-expanded", "false");
+      fireEvent.click(cabecera);
+      expect(screen.getAllByRole("button", { name: /^Abrir / })).toHaveLength(
+        4,
+      );
+
+      const explicacion = screen.getByRole("button", {
+        name: "Qué se guarda cada semana y para qué sirve",
+      });
+      expect(screen.getByText(/Saber quién cambió algo/)).not.toBeVisible();
+      fireEvent.click(explicacion);
+      expect(screen.getByText(/Saber quién cambió algo/)).toBeVisible();
+
+      const pendientes = screen.getByRole("button", {
+        name: /semanas recientes sin guardar del todo/,
+      });
+      expect(pendientes).toHaveAttribute("aria-expanded", "false");
+      fireEvent.click(pendientes);
+      expect(
+        screen.getAllByRole("button", { name: /^Guardar en Drive la / }).length,
+      ).toBeGreaterThan(0);
+    } finally {
+      window.innerWidth = ancho;
+    }
+  });
+
   it("guardar una semana pendiente sube los cuatro ficheros uno tras otro", async () => {
     invoke.mockImplementation(
       async (_f: string, o?: { body: Record<string, unknown> }) => {
