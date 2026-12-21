@@ -29,6 +29,7 @@
 // ============================================================================
 
 import { PETICIONES_POR_SEGUNDO } from "./config.ts";
+import { esDemo } from "../correos-demo.ts";
 
 export const RESEND_API_URL = "https://api.resend.com";
 
@@ -162,6 +163,8 @@ export class ClienteResendMarketing {
 
   constructor(private readonly opciones: OpcionesCliente) {
     if (!opciones.apiKey) throw new Error("Falta la API key de Resend Marketing (RESEND_MARKETING_API_KEY)");
+    // Demo (19/12/2026): copia de los datos reales; nunca toca la audiencia ni manda broadcasts.
+    if (esDemo()) throw new Error("Resend Marketing está desactivado en la demo");
     this.fetchFn = opciones.fetch ?? (globalThis.fetch as unknown as FetchLike);
     this.dormir = opciones.dormir ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
     this.limitador = opciones.limitador ?? new LimitadorPeticiones(PETICIONES_POR_SEGUNDO, () => Date.now(), this.dormir);

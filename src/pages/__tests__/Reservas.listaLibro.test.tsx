@@ -56,6 +56,7 @@ vi.mock("@/components/reservas/GestionBlacklist", () => ({ GestionBlacklist: () 
 vi.mock("@/components/reservas/ConfiguracionTurnos", () => ({ ConfiguracionTurnos: () => null }));
 vi.mock("@/components/reservas/PanelAsignacion", () => ({ PanelAsignacion: () => null }));
 vi.mock("@/hooks/useEspaciosReserva", () => ({ useEspaciosReserva: () => ({ data: [] }) }));
+vi.mock("@/hooks/useMensajesReserva", () => ({ useMensajesSinLeer: () => ({ data: 0 }) }));
 vi.mock("@/hooks/useSolicitudesPendientes", () => ({ useSolicitudesPendientes: () => ({ solicitudes: [] }) }));
 vi.mock("@/hooks/useUserRole", () => ({
   useUserRole: () => ({ role: "admin" }),

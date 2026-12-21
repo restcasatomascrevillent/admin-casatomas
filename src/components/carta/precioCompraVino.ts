@@ -82,15 +82,18 @@ export function multiplicadorCompra(precioCarta: number | null | undefined, p: P
   return Math.round((precioCarta / (1 + p.ivaVentaPct / 100) / coste) * 100) / 100;
 }
 
-/** «Compra: 13,85 € (IVA incl.)». */
-export const textoCompra = (p: PrecioCompraVino) => `Compra: ${euros(p.precioCompraIva)} (IVA incl.)`;
+/**
+ * «Compra: 11,45 € sin IVA». Desde el 17/12/2026 (dueño: «que aparezca sin IVA el precio de
+ * compra») sale SIN IVA, como el coste de Márgenes; el precio con IVA queda en la explicación.
+ */
+export const textoCompra = (p: PrecioCompraVino) => `Compra: ${euros(p.precioCompra)} sin IVA`;
 
 /** Segunda línea: botellas sin cargo y de qué factura sale. */
 export function detalleCompra(p: PrecioCompraVino, hoy: string | null = null): string {
   const partes: string[] = [];
-  if (p.botellasSinCargo > 0 && p.costeEfectivoIva !== null && Math.abs(p.costeEfectivoIva - p.precioCompraIva) >= 0.01) {
+  if (p.botellasSinCargo > 0 && p.costeEfectivo !== null && Math.abs(p.costeEfectivo - p.precioCompra) >= 0.005) {
     const n = Number.isInteger(p.botellasSinCargo) ? String(p.botellasSinCargo) : p.botellasSinCargo.toLocaleString("es-ES");
-    partes.push(`Con ${n} sin cargo: ${euros(p.costeEfectivoIva)}`);
+    partes.push(`Con ${n} sin cargo: ${euros(p.costeEfectivo)} sin IVA`);
   }
   const origen = [p.proveedor, p.fecha ? fechaFactura(p.fecha, hoy) : null].filter(Boolean).join(" · ");
   if (origen) partes.push(origen);

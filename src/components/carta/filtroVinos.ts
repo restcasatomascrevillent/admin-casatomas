@@ -1,4 +1,5 @@
 import { compararOrden, type ValorOrden } from "@/lib/orden-carta";
+import { normalizarNombreVino } from "@/lib/familias-vino";
 import { origenVinoClaro, type OrigenVino } from "@/lib/origen-vino";
 import {
   categoriaCorta,
@@ -149,4 +150,31 @@ export function opcionesDenominacionVino(
     { valor: filtroTipo(tipo), etiqueta: "Todas", nombreAccesible: `Todos los ${NOMBRE_TIPO_VINO[tipo].toLocaleLowerCase("es")}`, cantidad: total },
     ...denominaciones,
   ];
+}
+
+type VinoBuscable = {
+  nombre?: string | null;
+  descripcion?: string | null;
+  categoria?: string | null;
+  denominacion_origen?: string | null;
+  ubicacion_region?: string | null;
+  ubicacion_pais?: string | null;
+};
+
+/**
+ * Buscador de Vinos (17/12/2026, dueño: «que el buscador de la carta de vinos también busque por
+ * denominación de origen»): nombre, descripción, D.O., categoría, región y país, sin mayúsculas,
+ * tildes ni puntos («rias baixas» encuentra «D.O. Rías Baixas»; «do rueda», «D.O. Rueda»). Si hay
+ * varias palabras, tienen que estar todas, en cualquiera de esos campos.
+ */
+export function coincideBusquedaVino(vino: VinoBuscable, busqueda: string): boolean {
+  const terminos = normalizarNombreVino(busqueda).split(" ").filter(Boolean);
+  if (terminos.length === 0) return true;
+  const unir = (campos: (string | null | undefined)[]) => ` ${campos.map(normalizarNombreVino).filter(Boolean).join(" ")}`;
+  const nombre = unir([vino.nombre, vino.descripcion]);
+  const origen = unir([vino.denominacion_origen, vino.categoria, vino.ubicacion_region, vino.ubicacion_pais]);
+  // Nombre y descripción, en cualquier parte (como siempre: «riscal» encuentra «Marqués de Riscal»);
+  // el origen, al principio de palabra («rio» encuentra «Rioja», «pe» no encuentra «Ribera… Pendiente»
+  // por la mitad de una palabra).
+  return terminos.every((t) => nombre.includes(t) || origen.includes(` ${t}`));
 }

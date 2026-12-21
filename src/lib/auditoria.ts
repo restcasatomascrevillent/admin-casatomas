@@ -82,6 +82,7 @@ const ENTIDADES: Record<string, string> = {
   trafico_web_diario: "estadística diaria de visitas web",
   ajustes_mesa_servicio: "ajuste de mesa para un servicio",
   openai_claves: "registro de credencial de IA",
+  control_panel: "control de fotos y lector de etiquetas",
 };
 const CONFIGURACIONES: Record<string, string> = {
   configuracion_web: "la web",
@@ -416,6 +417,15 @@ export function resumenEntrada(entrada: AuditLogEntry): string {
     return `Ha ${entrada.accion === "eliminar" ? "eliminado" : "actualizado"} las estadísticas de visitas web${fila.fecha ? ` del ${valorLegible("fecha", fila.fecha)}` : ""}`;
   if (entrada.tabla === "ajustes_mesa_servicio")
     return `Ha ${entrada.accion === "eliminar" ? "eliminado" : "guardado"} un ajuste de mesa para un servicio${fila.fecha ? ` del ${valorLegible("fecha", fila.fecha)}` : ""}${fila.turno ? ` (${textoCorto(fila.turno)})` : ""}${typeof fila.plazas === "number" && entrada.accion !== "eliminar" ? `: ${fila.plazas} plazas` : ""}`;
+  if (entrada.tabla === "control_panel") {
+    const nombre = textoCorto(d.nombre ?? filaObjeto(d.datos).nombre);
+    if (evento === "lector_etiqueta_vino")
+      return d.resultado === "fallida"
+        ? "El lector de etiquetas no ha podido leer la foto de un vino"
+        : `Ha leído la etiqueta de un vino${nombre ? `: «${nombre}»` : ""}`;
+    const ficha = ({ Platos: "del plato", Vinos: "del vino", Bebidas: "de la bebida", Cocteles: "del cóctel" } as Record<string, string>)[String(d.tabla_ficha)] ?? "de la carta";
+    return `Ha subido la foto ${ficha}${nombre ? ` «${nombre}»` : ""}${d.resultado === "aviso" ? " (con aviso)" : ""}`;
+  }
   if (entrada.accion === "ejecutar") {
     const operaciones: Record<string, string> = {
       "chat-facturas": "utilizar la IA de facturas",
@@ -453,6 +463,7 @@ export function resumenEntrada(entrada: AuditLogEntry): string {
       "list-users": "consultar la lista de usuarios",
       "notify-config-bot-change": "notificar un cambio del asistente web",
       "notify-reservation-change": "notificar un cambio de reserva",
+      "mensajes-reserva": "contestar al cliente de una reserva",
       "panel-auth": "validar el acceso al panel",
       "leer-metricas": "consultar las métricas del panel",
       "registrar-metrica": "registrar una métrica del panel",
@@ -545,4 +556,6 @@ export const ACCIONES_ESPECIFICAS = [
   ["cambiar_roles", "Cambiar roles"],
   ["cambiar_credenciales", "Cambiar credenciales"],
   ["reversion", "Revertir un cambio"],
+  ["lector_etiqueta_vino", "Lector de etiquetas de vino"],
+  ["foto_carta", "Subir foto de carta"],
 ] as const;

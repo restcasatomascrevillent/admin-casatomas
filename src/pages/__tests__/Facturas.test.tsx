@@ -59,6 +59,12 @@ vi.mock("@/hooks/useGastoIa", () => ({
 }));
 
 vi.mock("@/hooks/useEstadisticasLectura", () => ({ useEstadisticasLectura: () => ({ data: null }) }));
+// Revisión diaria del chat IA (botón junto al gasto): sin revisiones todavía.
+vi.mock("@/hooks/useRevisionChatIa", () => ({
+  useRevisionChatIa: () => ({ data: undefined, isLoading: false, error: null }),
+  useDecidirRevision: () => ({ mutate: vi.fn(), isPending: false }),
+  useRevisarAhora: () => ({ mutate: vi.fn(), isPending: false }),
+}));
 
 const rol = { isAdmin: false };
 // Con «Editar» en Facturas (todo, como siempre); los perfiles de permisos, en Facturas.permisos.test.tsx.
@@ -122,10 +128,10 @@ describe("Facturas · importación histórica (solo administradores)", () => {
 });
 
 describe("Facturas · pestañas", () => {
-  it("son cuatro: Análisis · Márgenes · Compras · Cargar, y se entra en Análisis (ya no hay Documentos ni Productos)", () => {
+  it("son cinco: Análisis · Márgenes · Compras · Conocimiento (17/12/2026) · Cargar, y se entra en Análisis (ya no hay Documentos ni Productos)", () => {
     montar();
     const pestanas = within(screen.getByRole("tablist")).getAllByRole("tab");
-    expect(pestanas.map((p) => p.textContent?.replace(/\d+$/, "").trim())).toEqual(["Análisis", "Márgenes", "Compras", "Cargar"]);
+    expect(pestanas.map((p) => p.textContent?.replace(/\d+$/, "").trim())).toEqual(["Análisis", "Márgenes", "Compras", "Conocimiento", "Cargar"]);
     expect(screen.getByRole("tab", { name: /^Análisis/ })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByText("Contenido del chat")).toBeInTheDocument();
     // Márgenes (antes «Análisis general», 10/11/2026) tampoco se monta hasta que se visita.

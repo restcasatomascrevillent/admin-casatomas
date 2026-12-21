@@ -56,6 +56,7 @@ vi.mock("@/hooks/useUserRole", () => ({ useCanAccessSection: () => ({ canAccess:
 vi.mock("@/components/carta/InterruptoresFotosPlatos", () => ({ InterruptoresFotosPlatos: () => null }));
 
 import TabCarta from "../tabs/TabCarta";
+import { MemoryRouter } from "react-router-dom";
 
 beforeAll(() => {
   window.HTMLElement.prototype.scrollIntoView = vi.fn();
@@ -76,25 +77,25 @@ beforeEach(() => {
 
 describe("Pestaña Carta", () => {
   it("ya no tiene «Expandir todos» ni «Contraer todos»", () => {
-    render(<TabCarta />);
+    render(<MemoryRouter><TabCarta /></MemoryRouter>);
     expect(screen.queryByRole("button", { name: /expandir todos/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /contraer todos/i })).not.toBeInTheDocument();
   });
 
   it("«Ordenar» solo aparece con una categoría elegida y sin búsqueda", () => {
-    render(<TabCarta />);
+    render(<MemoryRouter><TabCarta /></MemoryRouter>);
     expect(screen.getByRole("button", { name: /Ordenar/ })).toBeInTheDocument();
-    fireEvent.change(screen.getByPlaceholderText(/Buscar por nombre/), { target: { value: "gil" } });
+    fireEvent.change(screen.getByPlaceholderText(/Buscar en toda la carta/), { target: { value: "gil" } });
     expect(screen.queryByRole("button", { name: /Ordenar/ })).not.toBeInTheDocument();
   });
 
   it("ordena la categoría elegida y guarda con el hook de esa sección", async () => {
-    render(<TabCarta />);
+    render(<MemoryRouter><TabCarta /></MemoryRouter>);
     fireEvent.click(screen.getByRole("button", { name: /Ordenar/ }));
 
     expect(screen.getByRole("heading", { name: "Ordenar «Entrantes»" })).toBeInTheDocument();
     // En el modo ordenar no se ven ni los filtros ni las tarjetas.
-    expect(screen.queryByPlaceholderText(/Buscar por nombre/)).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText(/Buscar en toda la carta/)).not.toBeInTheDocument();
     expect(screen.queryByRole("list", { name: "tarjetas" })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Subir Gilda" }));

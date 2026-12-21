@@ -641,11 +641,7 @@ export function explicacion(a: ArticuloMargen, config: ConfigMargenes = CONFIG_P
         `cobras ${numero(a.multiplicador)} veces lo que pagas (mínimo ${numero(config.multiplicadorMinVino)}).`,
       deCada10(a.pct, a.multiplicador, "la botella"),
     );
-    if (a.banderas.includes("tienda_bajo")) {
-      frases.push(
-        `En la tienda la vendes a ${euros(a.precioTienda)} (${euros(a.ventaTienda)} sin IVA): cobras ${numero(a.multiplicadorTienda)} veces lo que pagas (mínimo ${numero(config.multiplicadorMinTienda)}).`,
-      );
-    }
+    // 17/12/2026 (dueño): los márgenes se comparan con la CARTA, no con la tienda.
     if (a.formatoDistinto) frases.push(`Coste calculado desde la botella de ${litrosTexto(a.litrosProducto)} (en la carta es de ${litrosTexto(a.litros)}).`);
   } else {
     poner(
@@ -660,6 +656,22 @@ export function explicacion(a: ArticuloMargen, config: ConfigMargenes = CONFIG_P
   if (a.banderas.includes("incompleto")) frases.push("Falta el precio de algún ingrediente: en realidad cuesta más.");
   return frases.join(" ");
 }
+
+/**
+ * Las dos cifras de la fila, frente a frente y en la misma unidad, sin IVA
+ * (17/12/2026, dueño: «compáralo con la carta… más legible, hay mucho texto»):
+ * al peso, €/kg de carta y €/kg de compra; vino y plato, precio de carta y coste.
+ * null si falta alguna de las dos.
+ */
+export function cifrasCarta(a: ArticuloMargen): { carta: string; coste: string } | null {
+  if (a.tipo === "peso") {
+    return a.ventaKg === null || a.compraKg === null ? null : { carta: eurosKg(a.ventaKg, 2), coste: eurosKg(a.compraKg, 2) };
+  }
+  return a.venta === null || a.coste === null ? null : { carta: euros(a.venta), coste: euros(a.coste) };
+}
+
+/** Banderas que se enseñan en Márgenes: la de la tienda ya no (se compara con la carta). */
+export const banderasVisibles = (a: ArticuloMargen): Bandera[] => a.banderas.filter((b) => b !== "tienda_bajo");
 
 /** «Nombre: explicación» (la lista y los avisos de una línea). */
 export const razon = (a: ArticuloMargen, config: ConfigMargenes = CONFIG_POR_DEFECTO): string => `${a.nombre}: ${explicacion(a, config)}`;

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Search, Wand2 } from "lucide-react";
 import { EstadoErrorCarga } from "@/components/EstadoErrorCarga";
@@ -17,6 +17,7 @@ import {
   etiquetaDiaReservas,
   guardarSalaPlanoHoy,
   leerSalaPlanoHoy,
+  coincideFiltroHoy,
   sumarDias,
   turnoPorDefecto,
   type FiltroTurnoHoy,
@@ -31,6 +32,9 @@ import { BotonSentarSinReserva } from "./SentarSinReserva";
 import { InterruptoresServiciosOnline } from "./InterruptoresServiciosOnline";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { turnoDeHora } from "@/lib/reservas/asignacionMesas";
+import { BuscarEnOtrosDias, useOtrosDiasBusqueda } from "./BuscarEnOtrosDias";
+import type { ReservaEncontrada } from "@/hooks/useBusquedaReservas";
 
 /** Sin relectura periódica (el móvil ya tiene la suya, `useAlDiaMovil`). */
 const SIN_SONDEO = { refetchInterval: false } as const;
@@ -210,6 +214,22 @@ export function VistaHoy({
     },
   });
 
+  // La lupa también mira otros días (17/12/2026, petición del dueño): debajo del buscador, las reservas que casan
+  // en otras fechas; tocar una lleva a su día y a su turno, con la búsqueda puesta (`BuscarEnOtrosDias.tsx`).
+  const { otras: otrosDias } = useOtrosDiasBusqueda(busqueda, { fechaVista: hoy, hoy: hoyReal });
+  const hayEnElDia = useMemo(
+    () =>
+      !!busqueda.trim() &&
+      [...(reservasHoy ?? []), ...(canceladasHoy ?? [])].some((r) => coincideFiltroHoy(r, { busqueda, filtroTurno: "todo" })),
+    [busqueda, reservasHoy, canceladasHoy],
+  );
+  const irAReserva = (r: ReservaEncontrada) => {
+    irADia(r.fecha);
+    cambiarTurno(turnoDeHora(r.hora));
+  };
+  // «Intro» en el buscador: si en este día no hay ninguna, a la primera de otro día.
+  const alPulsarIntro = !hayEnElDia && otrosDias.length > 0 ? () => irAReserva(otrosDias[0]) : undefined;
+
   // Con datos guardados (caché o copia sin conexión, `cacheOffline.ts`) un fallo de red NO tapa la lista:
   // se siguen viendo las reservas que había y `AvisoSinConexion` dice de qué hora son.
   const errorReservasHoy = falloReservasHoy && !reservasHoy;
@@ -268,6 +288,7 @@ export function VistaHoy({
           // «Pendientes» como en la Lista (12/11/2026): el número y, al tocarlo, la lista; «Ver el día» va a ese día.
           busqueda={busqueda}
           onBusqueda={setBusqueda}
+          onIntroBusqueda={alPulsarIntro}
           filtroTurno={filtroTurno}
           onFiltroTurno={cambiarTurno}
           accion={
@@ -282,6 +303,7 @@ export function VistaHoy({
             ) : undefined
           }
         />
+        <BuscarEnOtrosDias otras={otrosDias} hoy={hoyReal} hayEnElDia={hayEnElDia} onIr={irAReserva} />
 
         {/* 07/11/2026: a la izquierda la lista completa del turno, por estados, en filas de una línea (con su
             scroll); a la derecha el plano de mesas grandes, una sala a la vez. Cada columna mide lo que queda de
@@ -355,6 +377,7 @@ function BarraFiltrosHoy({
   servicios,
   busqueda,
   onBusqueda,
+  onIntroBusqueda,
   filtroTurno,
   onFiltroTurno,
   accion,
@@ -367,6 +390,8 @@ function BarraFiltrosHoy({
   accion?: ReactNode;
   busqueda: string;
   onBusqueda: (texto: string) => void;
+  /** «Intro» en el buscador (17/12/2026): salta a la reserva de otro día si en este no hay ninguna. */
+  onIntroBusqueda?: () => void;
   filtroTurno: FiltroTurnoHoy;
   onFiltroTurno: (turno: FiltroTurnoHoy) => void;
 }) {
@@ -412,6 +437,12 @@ function BarraFiltrosHoy({
             placeholder="Buscar por nombre, email o teléfono…"
             value={busqueda}
             onChange={(e) => onBusqueda(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && onIntroBusqueda) {
+                e.preventDefault();
+                onIntroBusqueda();
+              }
+            }}
             className="h-11 pl-9"
             aria-label="Buscar reservas"
           />

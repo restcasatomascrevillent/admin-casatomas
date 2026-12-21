@@ -56,6 +56,7 @@ vi.mock("@/components/emails/EditorPlantillasEmail", () => ({
 }));
 vi.mock("@/components/reservas/PanelAsignacion", () => ({ PanelAsignacion: () => null }));
 vi.mock("@/hooks/useEspaciosReserva", () => ({ useEspaciosReserva: () => ({ data: [] }) }));
+vi.mock("@/hooks/useMensajesReserva", () => ({ useMensajesSinLeer: () => ({ data: 0 }) }));
 vi.mock("@/hooks/useSolicitudesPendientes", () => ({ useSolicitudesPendientes: () => ({ solicitudes: [] }) }));
 vi.mock("@/hooks/useUserRole", () => ({
   // Ser admin ya no cuenta para Configuración: aunque el rol sea admin, solo manda el permiso.

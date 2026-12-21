@@ -124,6 +124,7 @@ vi.mock("@/lib/carta-pdf/pdf", () => ({ crearPdfCarta: vi.fn(async () => new Uin
 
 import { UserRoleProvider } from "@/hooks/useUserRole";
 import TabCarta from "../tabs/TabCarta";
+import { MemoryRouter } from "react-router-dom";
 
 beforeAll(() => {
   window.HTMLElement.prototype.scrollIntoView = vi.fn();
@@ -148,7 +149,9 @@ const EDITAR = [{ section_key: "gestor_carta", can_view: true, can_edit: true }]
 async function montar() {
   render(
     <UserRoleProvider>
-      <TabCarta />
+      <MemoryRouter>
+        <TabCarta />
+      </MemoryRouter>
     </UserRoleProvider>,
   );
   // Las tarjetas ya están (el permiso se ha resuelto).
@@ -192,7 +195,7 @@ describe("Gestor Web › Carta · solo «Ver»", () => {
   it("buscador y filtros siguen funcionando", async () => {
     h.permisos = SOLO_VER;
     await montar();
-    fireEvent.change(screen.getByPlaceholderText(/Buscar por nombre/), { target: { value: "pulpo" } });
+    fireEvent.change(screen.getByPlaceholderText(/Buscar en toda la carta/), { target: { value: "pulpo" } });
     expect(screen.queryByRole("heading", { name: "Croquetas" })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Pulpo" })).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Filtrar visibilidad" })).toBeInTheDocument();

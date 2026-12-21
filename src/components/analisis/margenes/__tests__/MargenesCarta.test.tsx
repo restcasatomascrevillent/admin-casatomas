@@ -80,7 +80,7 @@ describe("MargenesCarta", () => {
     estado = { isLoading: false, isError: false, data: DATOS, error: null, refetch: vi.fn() };
   });
 
-  it("por defecto «Por peso»: cifras de peso y vinos, y el porqué en €/kg", () => {
+  it("por defecto «Por peso»: cifras de peso y vinos, y cada fila «Carta · Coste» en €/kg", () => {
     pintar();
     expect(screen.getByRole("radio", { name: /Por peso/ })).toHaveAttribute("aria-checked", "true");
     const resumen = screen.getByTestId("margenes-resumen");
@@ -89,14 +89,11 @@ describe("MargenesCarta", () => {
     expect(within(resumen).getByText("1,37×")).toBeInTheDocument();
     expect(within(resumen).queryByText("44 %")).not.toBeInTheDocument();
     const lista = screen.getByTestId("margenes-lista");
-    // Lo primero y destacado, la última factura; después, en sencillo, el porqué; la mediana, en pequeño.
-    expect(within(lista).getByTestId("ultima-factura")).toHaveTextContent("Última factura: CETAREA ANGELMAR S.L., 03/10 · 110,00 €/kg");
-    expect(
-      within(lista).getByText(
-        "Lo vendes a 190 € el kilo (172,73 € sin IVA) y el kilo te cuesta 110,00 €: cobras 1,57 veces lo que pagas (mínimo 2). De cada 10 € que cobras, 6,37 € es lo que te cuesta comprarlo.",
-      ),
-    ).toBeInTheDocument();
-    expect(within(lista).getByTestId("mediana")).toHaveTextContent("Lo normal en 3 meses (mediana): 105,00 €/kg");
+    // 17/12/2026: frente a frente, carta y coste (sin IVA); debajo, de qué factura sale. Sin frases largas ni mediana.
+    expect(within(lista).getByTestId("carta-coste")).toHaveTextContent("Carta 172,73 €/kg · Coste 110,00 €/kg");
+    expect(within(lista).getByTestId("ultima-factura")).toHaveTextContent("CETAREA ANGELMAR S.L. · 03/10");
+    expect(within(lista).queryByText(/Lo vendes a/)).not.toBeInTheDocument();
+    expect(within(lista).queryByTestId("mediana")).not.toBeInTheDocument();
     const fila = within(lista).getByTestId("ultima-factura").closest("li") as HTMLElement;
     expect(within(fila).getByText("Percebes")).toBeInTheDocument();
     expect(screen.getByTestId("como-se-lee")).toHaveTextContent("Es un % del precio de venta, no del coste");
@@ -114,7 +111,7 @@ describe("MargenesCarta", () => {
   it("«Platos (borrador)»: aviso de gramos estimados y no cuentan hasta «Revisado»", () => {
     pintar();
     fireEvent.click(screen.getByRole("radio", { name: /Platos \(borrador\)/ }));
-    expect(screen.getByTestId("aviso-borrador")).toHaveTextContent(/estimación pendiente de revisar/);
+    expect(screen.getByTestId("aviso-borrador")).toHaveTextContent(/no cuenta hasta marcarlo «Revisado»/);
     expect(screen.queryByTestId("margenes-lista")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("radio", { name: "Todos" }));
     const lista = screen.getByTestId("margenes-lista");
@@ -123,13 +120,13 @@ describe("MargenesCarta", () => {
     expect(within(lista).queryByText(/Percebes/)).not.toBeInTheDocument();
   });
 
-  it("pestaña Vinos con el multiplicador", () => {
+  it("pestaña Vinos: compara la carta con el coste", () => {
     pintar();
     fireEvent.click(screen.getByRole("radio", { name: /Vinos/ }));
     const lista = screen.getByTestId("margenes-lista");
-    expect(within(lista).getByText(/La botella te cuesta 80,40 € y la vendes a 110 € \(100,00 € sin IVA\): cobras 1,37 veces lo que pagas/)).toBeInTheDocument();
-    expect(within(lista).getByTestId("ultima-factura")).toHaveTextContent("Última factura: VINOS DEL MUNDO, 20/09 · 482,40 € la caja (107,20 €/l)");
-    expect(within(lista).getByTestId("mediana")).toHaveTextContent("Lo normal en 3 meses (mediana): 75,00 € la botella");
+    expect(within(lista).getByText("1,37×")).toBeInTheDocument();
+    expect(within(lista).getByTestId("carta-coste")).toHaveTextContent("Carta 100,00 € · Coste 80,40 €");
+    expect(within(lista).getByTestId("ultima-factura")).toHaveTextContent("VINOS DEL MUNDO · 20/09");
   });
 
   it("Vinos con botellas sin cargo: el coste es el efectivo y la factura sale como dato secundario", () => {
@@ -137,19 +134,19 @@ describe("MargenesCarta", () => {
     pintar();
     fireEvent.click(screen.getByRole("radio", { name: /Vinos/ }));
     const lista = screen.getByTestId("margenes-lista");
-    expect(within(lista).getByTestId("mediana")).toHaveTextContent("factura 80,40 € · con 3 sin cargo · Lo normal en 3 meses");
-    expect(within(lista).getByText(/La botella te cuesta 75,67 €/)).toBeInTheDocument();
+    expect(within(lista).getByTestId("carta-coste")).toHaveTextContent("Coste 75,67 €");
+    expect(within(lista).getByTestId("ultima-factura")).toHaveTextContent("VINOS DEL MUNDO · 20/09 · 3 sin cargo");
   });
 
-  it("Vinos: margen de la tienda (desactivada) e interruptor «Con IVA»", () => {
+  it("Vinos: nada de la tienda (se compara con la carta) e interruptor «Con IVA»", () => {
     pintar();
     fireEvent.click(screen.getByRole("radio", { name: /Vinos/ }));
-    expect(screen.getByTestId("aviso-tienda")).toHaveTextContent("La tienda de vinos está desactivada");
+    expect(screen.queryByTestId("aviso-tienda")).not.toBeInTheDocument();
     const lista = screen.getByTestId("margenes-lista");
-    expect(within(lista).getByText(/Tienda: 0,79×/)).toHaveTextContent("tienda desactivada");
+    expect(within(lista).queryByText(/Tienda/)).not.toBeInTheDocument();
     expect(within(lista).queryByTestId("linea-con-iva")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("switch", { name: "Ver costes y precios con IVA" }));
-    expect(within(lista).getByTestId("linea-con-iva")).toHaveTextContent("Con IVA: coste 97,28 € · carta 110,00 € · tienda 77,00 €");
+    expect(within(lista).getByTestId("linea-con-iva")).toHaveTextContent("Con IVA: coste 97,28 € · carta 110,00 €");
     expect(within(lista).getByText("IVA supuesto")).toBeInTheDocument();
   });
 
@@ -181,7 +178,8 @@ describe("MargenesCarta", () => {
     const bloque = within(screen.getByTestId("detalle-margen")).getByTestId("detalle-ultima-factura");
     expect(bloque).toHaveTextContent("Última factura (de aquí sale lo que te cuesta)");
     expect(bloque).toHaveTextContent("VINOS DEL MUNDO, 20/09 · 482,40 € la caja (107,20 €/l)");
-    expect(bloque).toHaveTextContent("Lo normal en 3 meses (mediana): 75,00 € la botella");
+    expect(bloque).toHaveTextContent("Lo normal en 3 meses (mediana): 75,00 € la botella");    expect(screen.queryByTestId("margen-tienda")).not.toBeInTheDocument();
+    expect(within(screen.getByTestId("detalle-margen")).queryByText(/Tienda/)).not.toBeInTheDocument();
   });
 
   it("el detalle deja cambiar los gramos y guardar el escandallo", () => {

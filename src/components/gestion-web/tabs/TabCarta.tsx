@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Plus, Loader2, Percent, Search, X, ArrowUpDown } from "lucide-react";
@@ -31,6 +32,7 @@ import { AjustePreciosModal } from "@/components/carta/AjustePreciosModal";
 import { BotonVinoDesdeFoto, type VinoDesdeFoto } from "@/components/carta/BotonVinoDesdeFoto";
 import { OrdenarCategoria } from "@/components/carta/OrdenarCategoria";
 import { FiltrosVinos } from "@/components/carta/FiltrosVinos";
+import { SelectorAgrupacionVinos, type AgrupacionVinos } from "@/components/carta/SelectorAgrupacionVinos";
 import { BotonCartaImprimir } from "@/components/carta/imprimir/BotonCartaImprimir";
 import { BotonHerramientaCarta } from "@/components/carta/BotonHerramientaCarta";
 import { EtiquetaSoloLectura } from "@/components/panel/EtiquetaSoloLectura";
@@ -40,6 +42,7 @@ import {
   categoriaDelFiltro,
   FILTRO_TODOS,
   filtrarVinos,
+  coincideBusquedaVino,
   filtroCategoria,
   ordenarVinosPorCategoria,
   type FiltroVinos,
@@ -49,8 +52,11 @@ import { categoriasConOrigen } from "@/lib/origen-vino";
 import { filtrarPorVisibilidad, type FiltroVisibilidad } from "@/lib/visibilidad-carta";
 import { InterruptorCartaBebidas } from "@/components/carta/InterruptorCartaBebidas";
 import { InterruptoresFotosPlatos } from "@/components/carta/InterruptoresFotosPlatos";
+import { coincideBusqueda, normalizarBusqueda } from "@/lib/buscadorCarta";
 
 type Seccion = "platos" | "bebidas" | "vinos" | "cocteles";
+const SECCIONES: readonly Seccion[] = ["platos", "bebidas", "vinos", "cocteles"];
+const esSeccion = (v: string | null): v is Seccion => !!v && (SECCIONES as readonly string[]).includes(v);
 type FiltroEstado = FiltroVisibilidad;
 
 // Cerrado, el desplegable dice qué filtra (como en Reservas, «Estado»): en Vinos
@@ -67,6 +73,10 @@ type ItemCarta = {
   id: string;
   nombre: string | null;
   descripcion?: string | null;
+  denominacion_origen?: string | null;
+  ubicacion_region?: string | null;
+  ubicacion_pais?: string | null;
+  ingredientes?: string | null;
   categoria?: string | null;
   restaurante?: boolean | null;
   touza?: boolean | null;
@@ -87,7 +97,20 @@ export default function TabCarta() {
   const { vinos, isLoading: isLoadingVinos, categorias: categoriasVinos, guardarOrden: guardarOrdenVinos } = useVinos();
   const { cocteles, isLoading: isLoadingCocteles, categorias: categoriasCocteles, guardarOrden: guardarOrdenCocteles } = useCocteles();
 
-  const [seccionActiva, setSeccionActiva] = useState<Seccion>("platos");
+  // La sección va en la URL (`?seccion=vinos`) y cada cambio entra en el historial (19/12/2026,
+  // Susana con Android): «Atrás» vuelve a la sección de antes (de Vinos a Platos) en vez de
+  // salirse del Gestor Web. Sin `?seccion`, Platos, como siempre.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const seccionUrl = searchParams.get("seccion");
+  const seccionActiva: Seccion = esSeccion(seccionUrl) ? seccionUrl : "platos";
+  const setSeccionActiva = (valor: Seccion) => {
+    if (valor === seccionActiva) return;
+    setSearchParams((prev) => {
+      const p = new URLSearchParams(prev);
+      p.set("seccion", valor);
+      return p;
+    });
+  };
   const [categoriaPlatos, setCategoriaPlatos] = useState<string>("");
   const [categoriaBebidas, setCategoriaBebidas] = useState<string>("");
   // Vinos: píldoras por tipo y denominación como en la carta de la web (04/11/2026); empieza en «Todos».
@@ -97,6 +120,9 @@ export default function TabCarta() {
   const [filtroEstado, setFiltroEstado] = useState<FiltroEstado>("todos");
   const [precargaVino, setPrecargaVino] = useState<VinoDesdeFoto | null>(null);
   const [busqueda, setBusqueda] = useState<string>("");
+  // Vinos: por tipo (tintos, blancos…, como la web) o por bodega/familia (17/12/2026, dueño:
+  // «los de Pago de Carraovejas juntos»). Solo cambia cómo se ve aquí, no el orden de la web.
+  const [agrupacionVinos, setAgrupacionVinos] = useState<AgrupacionVinos>("tipo");
   // Modo «Ordenar»: la categoría seleccionada de la sección activa en lista compacta reordenable.
   const [ordenando, setOrdenando] = useState(false);
 
@@ -105,6 +131,15 @@ export default function TabCarta() {
   const [dialogVinoOpen, setDialogVinoOpen] = useState(false);
   const [dialogCoctelOpen, setDialogCoctelOpen] = useState(false);
   const [dialogAjustePreciosOpen, setDialogAjustePreciosOpen] = useState(false);
+
+  // Al cambiar de sección (con la pestaña o con «Atrás»): sale de «Ordenar», y Platos no tiene
+  // los filtros de Touza.
+  useEffect(() => {
+    setOrdenando(false);
+    if (seccionActiva === "platos") {
+      setFiltroEstado((f) => (f === "activos_touza" || f === "inactivos_touza" ? "todos" : f));
+    }
+  }, [seccionActiva]);
 
   const isLoading = isLoadingPlatos || isLoadingBebidas || isLoadingVinos || isLoadingCocteles;
 
@@ -119,20 +154,16 @@ export default function TabCarta() {
     if (categoriasCocteles.length > 0 && !categoriaCocteles) setCategoriaCocteles(categoriasCocteles[0] || "");
   }, [categoriasCocteles, categoriaCocteles]);
 
-  const termino = busqueda.toLowerCase().trim();
-  const hayBusqueda = termino.length > 0;
+  // El buscador busca en TODA la carta (19/12/2026, petición del dueño): con algo escrito se ven juntos
+  // los platos, bebidas, vinos y cócteles que coinciden, sin importar la sección ni la categoría elegidas.
+  const hayBusqueda = normalizarBusqueda(busqueda).length > 0;
 
   // Estado + búsqueda (sin categoría).
   const filtrarEstadoYBusqueda = <T extends ItemCarta>(items: T[] | undefined): T[] => {
     // Visible = activado Y en esa carta, como la web (antes solo miraba la carta y en Platos no filtraba nada).
     const resultado = filtrarPorVisibilidad(items || [], filtroEstado);
 
-    if (hayBusqueda) {
-      return resultado.filter(
-        (i) => i.nombre?.toLowerCase().includes(termino) || i.descripcion?.toLowerCase().includes(termino)
-      );
-    }
-    return resultado;
+    return hayBusqueda ? resultado.filter((i) => coincideBusqueda(i, busqueda)) : resultado;
   };
 
   // Estado + búsqueda; sin búsqueda se limita además a la categoría seleccionada
@@ -143,10 +174,14 @@ export default function TabCarta() {
 
   const platosFiltrados = filtrarSeccion(platos, categoriaPlatos);
   const bebidasFiltradas = filtrarSeccion(bebidas, categoriaBebidas);
-  // Vinos: la búsqueda se suma a las píldoras (como en la web) y los contadores
-  // cuentan lo que deja la visibilidad y la búsqueda.
-  const vinosParaFiltros = filtrarEstadoYBusqueda(vinos);
-  const vinosFiltrados = ordenarVinosPorCategoria(filtrarVinos(vinosParaFiltros, filtroVinos));
+  // Vinos: sin búsqueda, las píldoras filtran (como en la web); con búsqueda, salen todos los que coinciden.
+  // Desde el 17/12/2026 busca también por denominación de origen, categoría, región y país (sin tildes ni puntos).
+  const vinosParaFiltros = hayBusqueda
+    ? filtrarPorVisibilidad(vinos || [], filtroEstado).filter(
+        (v) => coincideBusqueda(v, busqueda) || coincideBusquedaVino(v, busqueda),
+      )
+    : filtrarEstadoYBusqueda(vinos);
+  const vinosFiltrados = ordenarVinosPorCategoria(hayBusqueda ? vinosParaFiltros : filtrarVinos(vinosParaFiltros, filtroVinos));
   const coctelesFiltrados = filtrarSeccion(cocteles, categoriaCocteles);
 
   const secciones: Record<
@@ -282,14 +317,36 @@ export default function TabCarta() {
       <Tabs
         value={seccionActiva}
         onValueChange={(value) => {
-          setSeccionActiva(value as Seccion);
-          setOrdenando(false);
-          if (value === "platos" && (filtroEstado === "activos_touza" || filtroEstado === "inactivos_touza")) {
-            setFiltroEstado("todos");
-          }
+          if (esSeccion(value)) setSeccionActiva(value);
         }}
         className="w-full space-y-4"
       >
+        {/* Buscador de toda la carta (19/12/2026, captura del dueño): arriba del todo, encima de las secciones,
+            porque busca en platos, bebidas, vinos y cócteles a la vez. En el modo «Ordenar» no se ve. */}
+        {!enModoOrdenar && (
+          <div className="relative" data-tour="gw-carta-buscador">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Input
+              type="search"
+              placeholder="Buscar en toda la carta…"
+              aria-label="Buscar en toda la carta"
+              value={busqueda}
+              onChange={(e) => setBusqueda(e.target.value)}
+              className="pl-10 pr-11 [&::-webkit-search-cancel-button]:hidden"
+            />
+            {busqueda && (
+              <button
+                type="button"
+                onClick={() => setBusqueda("")}
+                aria-label="Limpiar búsqueda"
+                className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+        )}
+
         {/* Barra: secciones + acciones */}
         <div data-tour="gw-carta-secciones">
           {/* A 390 px las cuatro secciones con su número no caben junto a los botones (F-47): en el
@@ -302,8 +359,11 @@ export default function TabCarta() {
             pestanas={(Object.keys(secciones) as Seccion[]).map((seccion) => ({
               valor: seccion,
               etiqueta: secciones[seccion].etiqueta,
-              contador: secciones[seccion].total,
-              etiquetaContador: `${secciones[seccion].total} ${secciones[seccion].etiqueta.toLowerCase()}`,
+              // Buscando, cada sección dice cuántos coinciden (sin número si ninguno).
+              contador: hayBusqueda ? secciones[seccion].filtrados : secciones[seccion].total,
+              etiquetaContador: hayBusqueda
+                ? `${secciones[seccion].filtrados} coinciden`
+                : `${secciones[seccion].total} ${secciones[seccion].etiqueta.toLowerCase()}`,
               tour: seccion === "vinos" ? "gw-carta-vinos" : undefined,
             }))}
             acciones={
@@ -385,35 +445,14 @@ export default function TabCarta() {
         ) : (
           <>
             {/* Filtros */}
-            {/* Móvil (12/11/2026, captura del dueño): el buscador a todo lo ancho y, debajo, categoría y visibilidad en
-                una fila (antes, cada uno en la suya y «Ordenar» en otra: media pantalla de filtros). */}
+            {/* Móvil (12/11/2026, captura del dueño): categoría y visibilidad en una fila. El buscador subió encima de
+                las secciones el 19/12/2026. Buscando, la categoría y las píldoras de Vinos se esconden: se busca en todo. */}
             <div className="flex flex-wrap items-center gap-2" data-tour="gw-carta-filtros">
-              <div className="relative min-w-[200px] flex-1 max-sm:basis-full">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  placeholder="Buscar por nombre o descripción..."
-                  value={busqueda}
-                  onChange={(e) => setBusqueda(e.target.value)}
-                  className="pl-10 pr-11"
-                />
-                {busqueda && (
-                  <button
-                    type="button"
-                    onClick={() => setBusqueda("")}
-                    aria-label="Limpiar búsqueda"
-                    className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                )}
-              </div>
-
-              {seccionActiva !== "vinos" && actual.categorias.length > 0 && (
-                <Select value={actual.categoria} onValueChange={actual.setCategoria} disabled={hayBusqueda}>
+              {!hayBusqueda && seccionActiva !== "vinos" && actual.categorias.length > 0 && (
+                <Select value={actual.categoria} onValueChange={actual.setCategoria}>
                   <SelectTrigger
                     className="min-w-0 flex-1 basis-[calc(50%-0.25rem)] bg-background sm:w-[180px] sm:flex-none sm:basis-auto lg:w-[220px]"
                     aria-label="Categoría"
-                    title={hayBusqueda ? "La búsqueda incluye todas las categorías" : undefined}
                   >
                     <SelectValue placeholder="Selecciona categoría" />
                   </SelectTrigger>
@@ -467,11 +506,25 @@ export default function TabCarta() {
               )}
 
               {/* Vinos: las píldoras de la carta de la web en vez del desplegable de categorías. */}
-              {seccionActiva === "vinos" && actual.categorias.length > 0 && (
+              {!hayBusqueda && seccionActiva === "vinos" && actual.categorias.length > 0 && (
                 <FiltrosVinos vinos={vinosParaFiltros} valor={filtroVinos} onChange={setFiltroVinos} />
+              )}
+              {!hayBusqueda && seccionActiva === "vinos" && (
+                <SelectorAgrupacionVinos valor={agrupacionVinos} onChange={setAgrupacionVinos} />
               )}
             </div>
 
+            {hayBusqueda ? (
+              <ResultadosBusqueda
+                grupos={[
+                  { seccion: "platos", etiqueta: "Platos", lista: <ListaPlatos platos={platosFiltrados} soloLectura={soloLectura} />, total: platosFiltrados.length },
+                  { seccion: "bebidas", etiqueta: "Bebidas", lista: <ListaBebidas bebidas={bebidasFiltradas} soloLectura={soloLectura} />, total: bebidasFiltradas.length },
+                  { seccion: "vinos", etiqueta: "Vinos", lista: <ListaVinos vinos={vinosFiltrados} soloLectura={soloLectura} />, total: vinosFiltrados.length },
+                  { seccion: "cocteles", etiqueta: "Cócteles", lista: <ListaCocteles cocteles={coctelesFiltrados} soloLectura={soloLectura} />, total: coctelesFiltrados.length },
+                ]}
+              />
+            ) : (
+            <>
             <TabsContent value="platos" className="mt-0 space-y-4">
               {/* ¿Enseña cada web las fotos de los platos? (interruptor global, 11/12/2026). */}
               <InterruptoresFotosPlatos soloLectura={soloLectura} />
@@ -485,11 +538,13 @@ export default function TabCarta() {
             <TabsContent value="vinos" className="mt-0 space-y-4">
               {/* Votación del vino favorito (04/11/2026): una franja, encima de la lista. */}
               <EncuestaVinoFavorito />
-              {renderContenido("vinos", <ListaVinos vinos={vinosFiltrados} soloLectura={soloLectura} />)}
+              {renderContenido("vinos", <ListaVinos vinos={vinosFiltrados} soloLectura={soloLectura} agruparPorBodega={agrupacionVinos === "bodega"} />)}
             </TabsContent>
             <TabsContent value="cocteles" className="mt-0">
               {renderContenido("cocteles", <ListaCocteles cocteles={coctelesFiltrados} soloLectura={soloLectura} />)}
             </TabsContent>
+            </>
+            )}
           </>
         )}
       </Tabs>
@@ -528,6 +583,34 @@ export default function TabCarta() {
           />
         </>
       )}
+    </div>
+  );
+}
+
+/**
+ * Resultados del buscador en toda la carta: un bloque por sección con lo que coincide (las secciones sin
+ * resultados no salen), en el orden de las pestañas.
+ */
+function ResultadosBusqueda({
+  grupos,
+}: {
+  grupos: { seccion: Seccion; etiqueta: string; lista: ReactNode; total: number }[];
+}) {
+  const conResultados = grupos.filter((g) => g.total > 0);
+  if (conResultados.length === 0) {
+    return <p className="py-6 text-center text-sm text-muted-foreground">Nada coincide en la carta.</p>;
+  }
+  return (
+    <div className="space-y-6">
+      {conResultados.map((g) => (
+        <section key={g.seccion} aria-label={`Resultados en ${g.etiqueta}`} className="space-y-3">
+          <h3 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+            {g.etiqueta}
+            <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium tabular-nums">{g.total}</span>
+          </h3>
+          {g.lista}
+        </section>
+      ))}
     </div>
   );
 }

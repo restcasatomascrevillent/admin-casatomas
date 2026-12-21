@@ -5,6 +5,7 @@ import { AcumuladorUso, registrarUso } from "../_shared/registrar-uso-ia.ts";
 import { configModeloFuncion } from "../_shared/modelo-funcion.ts";
 import { datosIncidencia, modeloChat, motivoDeError, parametrosModelo, sinDuplicar, type MotivoIncidencia } from "./herramientas.ts";
 import { procesarPresupuesto } from "./adjuntar.ts";
+import { procesarConocimiento } from "./conocimiento.ts";
 import { filasDeExcel } from "./excel.ts";
 import { MODELO_CONFIRMAR } from "./hoja.ts";
 import { acumuladorClaude } from "../_shared/ia/cliente.ts";
@@ -173,7 +174,35 @@ serve(conAuditoriaDePeticion("chat-facturas", createClientBase, async (req) => {
     };
 
     try {
-      const { mensaje, session_id, presupuesto: adjuntoPresupuesto } = await req.json();
+      const cuerpo = await req.json();
+      const { mensaje, session_id, presupuesto: adjuntoPresupuesto } = cuerpo ?? {};
+
+      // ── Base de conocimiento (Facturas › Conocimiento, 17/12/2026) ──
+      // Guardar una tarifa, un documento o una nota. Sin modelo de chat: la tarifa se lee y se casa como un
+      // presupuesto adjunto (conocimiento.ts) y queda guardada para comparar entre tarifas.
+      if (cuerpo?.conocimiento && typeof cuerpo.conocimiento === "object") {
+        preguntaActual = `[conocimiento:${String(cuerpo.conocimiento.accion ?? "")}]`;
+        const adjunto = cuerpo.conocimiento.archivo;
+        const r = await procesarConocimiento({
+          supabase,
+          peticion: cuerpo.conocimiento,
+          usuarioId: user.id,
+          clave: OPENAI_KEY,
+          modelo,
+          // Un documento se transcribe entero: más salida que un presupuesto.
+          parametros: parametrosModelo(modelo, cuerpo.conocimiento.accion === "documento" ? 16_000 : 6_000),
+          filasDeExcel,
+          alUsarChat: (u) => usoChat.sumar(u as never),
+          alUsarEmbed: (u) => usoEmbed.sumar(u as never),
+          alUsarConfirmar: (u) => usoConfirmar.sumar(u as never),
+          ia: crearViaJsonClaude({
+            acumulador: adjunto && esHojaDeCalculo(adjunto) ? usoClaudeColumnas : usoClaudeLectura,
+          }),
+          iaConfirmar: crearViaJsonClaude({ acumulador: usoClaudeConfirmar, env: envConfirmar() }),
+        });
+        return json({ ...r, modelo }, 200);
+      }
+
       if (!mensaje || !String(mensaje).trim()) {
         return json({ success: false, respuesta: "No he recibido ninguna pregunta." }, 200);
       }

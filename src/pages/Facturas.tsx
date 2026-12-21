@@ -5,13 +5,14 @@ import { SubidaFacturas } from "@/components/facturas/SubidaFacturas";
 import { ChatFacturas, ChatFacturasRef } from "@/components/facturas/ChatFacturas";
 import { TabCompras } from "@/components/facturas/compras/TabCompras";
 import { GastoIaPestana } from "@/components/facturas/GastoIaPestana";
+import { RevisionIaPestana } from "@/components/facturas/RevisionIaPestana";
 import { MonitorGastoIA } from "@/components/facturas/MonitorGastoIA";
 import { BotonAyuda } from "@/components/ayuda/BotonAyuda";
 import { BotonAvisosSeccion } from "@/components/avisos/BotonAvisosSeccion";
 import { MODOS_COMPRAS, PARAMS_ENLACE_COMPRAS, esNavegacionDeFicha, type ModoCompras } from "@/lib/facturas/compras";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { PestanasPagina } from "@/components/panel/PestanasPagina";
-import { Upload, BarChart3, ShoppingCart, History, Percent } from "lucide-react";
+import { Upload, BarChart3, ShoppingCart, History, Percent, BookOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ImportacionHistoricaDialog } from "@/components/facturas/ImportacionHistoricaDialog";
 import { useUserRole } from "@/hooks/useUserRole";
@@ -26,6 +27,7 @@ import { useColaSubidaOpcional } from "@/hooks/useColaSubida";
 import { ALTURA_MINIMA_FACTURAS } from "@/lib/facturas/alturaCargar";
 import { esRutaIaCompleta } from "@/lib/facturas/copilotoCompleto";
 import { MargenesCarta } from "@/components/analisis/margenes/MargenesCarta";
+import { TabConocimiento } from "@/components/facturas/conocimiento/TabConocimiento";
 import { leerArticuloEnlace } from "@/lib/dashboard/margenesDashboard";
 import { cn } from "@/lib/utils";
 
@@ -35,7 +37,7 @@ import { cn } from "@/lib/utils";
 // es Análisis · Compras · Cargar y se entra en Análisis (valor `chat`). Desde el 10/11/2026
 // (petición del dueño) «Márgenes» va detrás de Análisis: antes era la sección «Análisis
 // general» del menú (/analisis, que ahora lleva a `?tab=margenes`).
-const PESTANAS = ["chat", "margenes", "compras", "cargar"] as const;
+const PESTANAS = ["chat", "margenes", "compras", "conocimiento", "cargar"] as const;
 /** Pestaña al entrar en /facturas sin `?tab=`. */
 const PESTANA_INICIAL = "chat";
 const pestanaDeUrl = (v: string | null): PestanaFacturas | null => {
@@ -113,10 +115,13 @@ const Facturas = () => {
       return p;
     }, { replace: true });
   }, [permisos.cargando, pantallaIa, tabUrl, tabPedida, searchParams, setSearchParams]);
-  // La pestaña va también a la URL (sin apilar historial): así la cola sabe si
-  // estás mirando «Cargar» y no apunta en la campana lo que ya ves.
+  // La pestaña va también a la URL: así la cola sabe si estás mirando «Cargar» y no apunta en
+  // la campana lo que ya ves. Desde el 19/12/2026 cada cambio entra en el historial (antes no se
+  // apilaba): «Atrás» del móvil vuelve a la pestaña de antes en vez de salirse de Facturas.
   const cambiarPestana = (v: string) => {
     setActiveTab(v);
+    // Tocar la pestaña en la que ya estás solo limpia la URL, sin apilar.
+    const mismaPestana = v === searchParams.get("tab");
     setSearchParams((prev) => {
       const p = new URLSearchParams(prev);
       p.set("tab", v);
@@ -124,7 +129,7 @@ const Facturas = () => {
       for (const k of PARAMS_ENLACE_COMPRAS) p.delete(k);
       p.delete("articulo");
       return p;
-    }, { replace: true });
+    }, { replace: mismaPestana });
   };
   // Enlaces del tablero de Análisis a Compras (un mes, un proveedor, Productos):
   // entran en el historial, así «Atrás» vuelve al tablero.
@@ -165,6 +170,12 @@ const Facturas = () => {
     if (activeTab === "compras") setComprasMontada(true);
     if (activeTab === "chat") setAnalisisMontada(true);
   }, [activeTab]);
+
+  // «Conocimiento»: las preguntas de ejemplo abren Análisis y se mandan al chat.
+  const preguntarAlChat = (pregunta: string) => {
+    cambiarPestana("chat");
+    setTimeout(() => chatRef.current?.enviarConsulta(pregunta), 100);
+  };
 
   const handlePreguntarIA = (doc: Factura, tipo: 'factura' | 'albarán') => {
     // 1. Cambiamos a la pestaña del chat
@@ -215,6 +226,7 @@ const Facturas = () => {
               { valor: "chat", etiqueta: "Análisis", icono: <BarChart3 />, tour: "facturas-pestana-ia" },
               { valor: "margenes", etiqueta: "Márgenes", icono: <Percent />, tour: "facturas-pestana-margenes" },
               { valor: "compras", etiqueta: "Compras", icono: <ShoppingCart />, contador: totalDocumentos, tour: "facturas-pestana-compras" },
+              { valor: "conocimiento", etiqueta: "Conocimiento", icono: <BookOpen />, tour: "facturas-pestana-conocimiento" },
               { valor: "cargar", etiqueta: "Cargar", icono: <Upload />, contador: activosSubida, etiquetaContador: `${activosSubida} procesando`, contadorEnMovil: true, tour: "facturas-pestana-cargar" },
             ].filter((p) => visibles.includes(p.valor as PestanaFacturas))}
             acciones={
@@ -223,7 +235,11 @@ const Facturas = () => {
                 {/* El gasto del chatbot es de la IA: solo con «Editar». Sin él, un hueco empuja lo demás a la derecha.
                     En Análisis, con la barra única, solo en pantallas muy anchas (no cabe en 1280). */}
                 {permisos.editar ? (
-                  <GastoIaPestana className={barraUnica ? "hidden 2xl:flex" : "ml-auto"} />
+                  <>
+                    <GastoIaPestana className={barraUnica ? "hidden 2xl:flex" : "ml-auto"} />
+                    {/* Revisión diaria del chat IA (17/12/2026): «IA 92 % bien» o «IA · 2 por mirar»; abre el detalle. */}
+                    <RevisionIaPestana className={barraUnica ? "hidden 2xl:flex" : undefined} />
+                  </>
                 ) : (
                   !barraUnica && <span className="ml-auto" aria-hidden="true" />
                 )}
@@ -284,6 +300,16 @@ const Facturas = () => {
             {veAnalisisYCompras && (
               <TabsContent value="margenes" className="h-full m-0 outline-none data-[state=inactive]:hidden">
                 {activeTab === "margenes" && <MargenesCarta puedeEditar={permisos.editar} articuloInicial={articuloPedido} />}
+              </TabsContent>
+            )}
+
+            {/* PESTAÑA CONOCIMIENTO (17/12/2026, petición del dueño): tarifas, documentos y notas que el chat de
+                Análisis compara («¿dónde está más barato el aceite?»). Se monta solo al verla. */}
+            {veAnalisisYCompras && (
+              <TabsContent value="conocimiento" className="h-full m-0 outline-none data-[state=inactive]:hidden">
+                {activeTab === "conocimiento" && (
+                  <TabConocimiento puedeEditar={permisos.editar} onPreguntar={permisos.editar ? preguntarAlChat : undefined} />
+                )}
               </TabsContent>
             )}
 

@@ -67,6 +67,7 @@ vi.mock("@/components/carta/InterruptoresFotosPlatos", () => ({ InterruptoresFot
 vi.mock("@/hooks/useUserRole", () => ({ useCanAccessSection: () => ({ canAccess: true, loading: false }) }));
 
 import TabCarta from "../tabs/TabCarta";
+import { MemoryRouter } from "react-router-dom";
 
 beforeAll(() => {
   window.HTMLElement.prototype.scrollIntoView = vi.fn();
@@ -81,7 +82,7 @@ beforeAll(() => {
 beforeEach(() => vi.clearAllMocks());
 
 function abrirVinos() {
-  render(<TabCarta />);
+  render(<MemoryRouter><TabCarta /></MemoryRouter>);
   fireEvent.mouseDown(screen.getByRole("tab", { name: /Vinos/ }));
   fireEvent.click(screen.getByRole("tab", { name: /Vinos/ }));
 }
@@ -145,16 +146,15 @@ describe("Vinos: filtro con píldoras como en la carta de la web", () => {
     expect(m.vinoForm).toHaveBeenLastCalledWith("");
   });
 
-  it("convive con el buscador y la visibilidad: los contadores cuentan lo que queda", () => {
+  it("con el buscador (19/12/2026) las píldoras se esconden y se busca en todos los vinos; al borrar vuelven como estaban", () => {
     abrirVinos();
-    fireEvent.click(pildora(tipos(), /^Tintos/));
-    fireEvent.change(screen.getByPlaceholderText(/Buscar por nombre/), { target: { value: "pe" } });
-    // La búsqueda se suma al tipo elegido (como en la web).
+    fireEvent.click(pildora(tipos(), /^Blancos/));
+    fireEvent.change(screen.getByPlaceholderText(/Buscar en toda la carta/), { target: { value: "pesq" } });
+    // Aunque estaba en «Blancos», encuentra el tinto: el buscador busca en toda la carta.
+    expect(screen.queryByRole("group", { name: "Filtrar vinos por tipo" })).not.toBeInTheDocument();
     expect(nombres()).toEqual(["Pesquera"]);
-    expect(pildora(tipos(), /^Todos 1/)).toBeInTheDocument();
-    expect(pildora(tipos(), /^Tintos 1/)).toHaveAttribute("aria-pressed", "true");
-    fireEvent.change(screen.getByPlaceholderText(/Buscar por nombre/), { target: { value: "" } });
-    expect(pildora(tipos(), /^Todos 6/)).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText(/Buscar en toda la carta/), { target: { value: "" } });
+    expect(pildora(tipos(), /^Blancos 1/)).toHaveAttribute("aria-pressed", "true");
   });
 });
 
@@ -166,7 +166,7 @@ describe("Carta para imprimir (PDF A5/A4)", () => {
   };
 
   it("sale en la barra de Platos y en la de Vinos, no en Bebidas ni en Cócteles", () => {
-    render(<TabCarta />);
+    render(<MemoryRouter><TabCarta /></MemoryRouter>);
     expect(boton()).toBeInTheDocument();
     abrirSeccion(/Vinos/);
     expect(boton()).toBeInTheDocument();
@@ -187,7 +187,7 @@ describe("Barra de botones de la carta: jerarquía y grupos", () => {
   const nombresHerramientas = () => within(herramientas()).getAllByRole("button").map((b) => b.getAttribute("aria-label"));
 
   it("«Añadir …» es la única principal (rellena); «PDF Carta» y «Ajustar precios» van juntas en el grupo de herramientas", () => {
-    render(<TabCarta />);
+    render(<MemoryRouter><TabCarta /></MemoryRouter>);
     const anadir = within(barra()).getByRole("button", { name: "Añadir plato" });
     expect(anadir.className).toContain("bg-primary");
     expect(nombresHerramientas()).toEqual(["PDF Carta", "Ajustar precios"]);
@@ -198,7 +198,7 @@ describe("Barra de botones de la carta: jerarquía y grupos", () => {
   });
 
   it("en Vinos, «Varias botellas» va con «Añadir vino» (señalado para el tour) y no entre las herramientas", () => {
-    render(<TabCarta />);
+    render(<MemoryRouter><TabCarta /></MemoryRouter>);
     abrirSeccion(/Vinos/);
     const anadir = within(barra()).getByRole("button", { name: "Añadir vino" });
     const grupoAnadir = barra().querySelector<HTMLElement>('[data-tour="gw-carta-vinos-foto"]')!;
@@ -208,10 +208,28 @@ describe("Barra de botones de la carta: jerarquía y grupos", () => {
   });
 
   it("en Bebidas solo queda «Ajustar precios» de herramienta, en la misma fila que «Añadir bebida» en el móvil", () => {
-    render(<TabCarta />);
+    render(<MemoryRouter><TabCarta /></MemoryRouter>);
     abrirSeccion(/Bebidas/);
     expect(nombresHerramientas()).toEqual(["Ajustar precios"]);
     expect(herramientas().className).toContain("col-span-1");
     expect(within(barra()).getByRole("button", { name: "Añadir bebida" }).className).not.toContain("col-span-2");
+  });
+});
+
+describe("buscador por denominación y vista por bodega (17/12/2026)", () => {
+  it("busca también por la denominación de origen, sin tildes", () => {
+    abrirVinos();
+    fireEvent.change(screen.getByPlaceholderText(/Buscar en toda la carta/), { target: { value: "rias baixas" } });
+    expect(nombres()).toEqual(["Albariño"]);
+    fireEvent.change(screen.getByPlaceholderText(/Buscar en toda la carta/), { target: { value: "ribera" } });
+    expect(nombres()).toEqual(["Pago de Carraovejas", "Pesquera"]);
+  });
+
+  it("«Por tipo» por defecto; «Por bodega» se puede elegir", () => {
+    abrirVinos();
+    const grupo = screen.getByRole("group", { name: "Ver los vinos agrupados" });
+    expect(within(grupo).getByRole("radio", { name: "Por tipo" })).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(within(grupo).getByRole("radio", { name: "Por bodega" }));
+    expect(within(grupo).getByRole("radio", { name: "Por bodega" })).toHaveAttribute("aria-checked", "true");
   });
 });

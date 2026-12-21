@@ -820,6 +820,56 @@ async function ejecutarTool(nombre: string, args: any, supabase: Cliente, ctx: C
   }
 }
 
+// ─── Repetir consultas (revisión diaria, 17/12/2026) ─────────────────────────
+
+/** Una consulta repetida para la revisión: lo que devuelve HOY la misma herramienta con los mismos argumentos. */
+export interface ConsultaRepetida {
+  nombre: string;
+  argumentos: unknown;
+  /** El resultado tal cual lo leería el modelo (JSON recortado), o el error. */
+  contenido: string;
+  fallo: boolean;
+}
+
+/**
+ * revisar-chat-ia: repite las herramientas que usó una respuesta (nombre y
+ * argumentos de la traza guardada) para que el revisor compare la respuesta
+ * con los datos reales y no con lo que dijo el chat. Mismo camino que el
+ * bucle (asociación, respaldos, notas), sin presupuesto adjunto ni memoria
+ * de lo ya consultado. Las que fallan devuelven el error y no paran el resto.
+ */
+export async function repetirConsultas(o: {
+  supabase: Cliente;
+  claveOpenAI: string;
+  pregunta: string;
+  herramientas: ReadonlyArray<{ nombre: string; argumentos: unknown }>;
+  usoChat: AcumuladorUso;
+  usoEmbed: AcumuladorUso;
+  presupuestoMs?: number;
+  fetchImpl?: typeof fetch;
+}): Promise<ConsultaRepetida[]> {
+  const ctx: Ctx = {
+    deadline: Date.now() + (o.presupuestoMs ?? 60_000),
+    embeddings: new Map(),
+    usoChat: o.usoChat,
+    usoEmbed: o.usoEmbed,
+    pregunta: o.pregunta,
+    clave: o.claveOpenAI,
+    fetchImpl: o.fetchImpl ?? fetch,
+    presupuestoId: null,
+    comparacionPrevia: null,
+    consultado: nuevoConsultado(),
+  };
+  const salida: ConsultaRepetida[] = [];
+  for (const h of o.herramientas) {
+    // Sin memoria entre consultas: cada una se repite entera aunque se parezca a la anterior.
+    ctx.consultado = nuevoConsultado();
+    const r = await ejecutarTool(h.nombre, h.argumentos ?? {}, o.supabase, ctx);
+    salida.push({ nombre: h.nombre, argumentos: h.argumentos ?? {}, contenido: r.contenido, fallo: r.fallo });
+  }
+  return salida;
+}
+
 // ─── Bucle ───────────────────────────────────────────────────────────────────
 
 /**
