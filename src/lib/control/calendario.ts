@@ -11,8 +11,9 @@
 //  Todo son funciones puras (sin Supabase) para probarlas con vitest.
 // ============================================================================
 import type { AuditLogEntry } from "@/hooks/useAuditLog";
+import { conMayuscula, tareaSencilla } from "../../../supabase/functions/_shared/logs-web/sencillo";
 
-export const CATEGORIAS_CONTROL = ["facturas", "vinos", "fotos", "novedades", "menu", "tapas", "ia", "carta"] as const;
+export const CATEGORIAS_CONTROL = ["facturas", "vinos", "fotos", "novedades", "menu", "tapas", "ia", "carta", "tareas"] as const;
 export type CategoriaControl = (typeof CATEGORIAS_CONTROL)[number];
 
 export const ETIQUETA_CATEGORIA: Record<CategoriaControl, string> = {
@@ -24,6 +25,7 @@ export const ETIQUETA_CATEGORIA: Record<CategoriaControl, string> = {
   tapas: "Tapas",
   ia: "Conversaciones IA",
   carta: "Platos y vinos",
+  tareas: "Tareas programadas",
 };
 
 export type EstadoControl = "ok" | "aviso" | "error";
@@ -50,7 +52,39 @@ export type DatosControl =
     }
   | { tipo: "foto"; foto: FotoControl }
   | { tipo: "cambio"; entrada: AuditLogEntry }
+  | { tipo: "tarea"; tarea: TareaDia; queHace: string; cada: string | null; zona: string | null; revisionIa: RevisionIaDia[] }
   | { tipo: "conversacion"; conversacionId: string; mensajes: MensajeIa[] };
+
+/** Resumen de una tarea programada en un día (tareas_programadas_calendario, 20270106100000). */
+export interface TareaDia {
+  dia: string;
+  tarea: string;
+  horario: string | null;
+  ejecuciones: number;
+  fallos: number;
+  primera: string | null;
+  ultima: string | null;
+  ultimo_estado: string | null;
+  ultimo_mensaje: string | null;
+  ultimo_fallo_en: string | null;
+  ultimo_fallo: string | null;
+  segundos_media: number | null;
+}
+
+/** Lo que hizo la revisión diaria del chat IA un día. */
+export interface RevisionIaDia {
+  dia: string;
+  dia_revisado: string;
+  total: number;
+  revisadas: number;
+  terminado: boolean;
+  error: string | null;
+}
+
+export interface TareasCalendario {
+  dias: TareaDia[];
+  revision_ia: RevisionIaDia[];
+}
 
 export interface FotoControl {
   tablaFicha: string | null;
@@ -496,4 +530,69 @@ export function diasDelMes(mes: Date, eventos: EventoControl[], hoy: Date = new 
   }
   for (const d of dias) d.eventos.sort((a, b) => Date.parse(b.fecha) - Date.parse(a.fecha));
   return dias;
+}
+
+/** Tareas que aún no están en el catálogo de Logs (sencillo.ts): [qué hace, cada cuánto, zona]. */
+const TAREAS_EXTRA: Record<string, [string, string, string]> = {
+  "chat-ia-revision-diaria": ["revisa las respuestas que dio el chat IA de Facturas el día anterior", "cada mañana desde las 7:00", "Facturas"],
+  "logs-drive-semanal": ["guarda en Drive los logs y la auditoría de la semana anterior", "cada lunes a las 0:05", "Auditoría"],
+  "cron-historial-limpieza": ["borra el historial de tareas programadas de hace más de 7 días", "cada hora", "Mantenimiento"],
+  "tareas-programadas-resumen": ["guarda el resumen diario de las tareas programadas que se ve aquí", "cada hora", "Auditoría"],
+  "conocimiento-recomparar": ["vuelve a comparar las facturas con las tarifas y condiciones de los proveedores", "una vez al día", "Facturas"],
+  "vinos-precio-compra": ["enlaza los vinos de la carta con su precio de compra en las facturas", "cada minuto", "Carta"],
+  "vinos-precio-compra-diario": ["repasa el precio de compra de todos los vinos de la carta", "una vez al día", "Carta"],
+  "whatsapp-resenas": ["manda por WhatsApp la petición de reseña a los clientes que ya han comido", "cada 10 minutos", "Reseñas"],
+  "avisos-telegram-cierre": ["manda por Telegram el resumen de cierre del día", "cada hora", "Avisos"],
+};
+
+/** Qué hace una tarea, en sencillo (catálogo de Logs + las que faltan allí). */
+export function descripcionTarea(nombre: string): { que: string; cada: string | null; zona: string | null; conocida: boolean } {
+  const extra = Object.prototype.hasOwnProperty.call(TAREAS_EXTRA, nombre) ? TAREAS_EXTRA[nombre] : undefined;
+  if (extra) return { que: extra[0], cada: extra[1], zona: `Panel › ${extra[2]}`, conocida: true };
+  const t = tareaSencilla(nombre);
+  return { que: t.que, cada: t.cada, zona: t.zona, conocida: t.conocida };
+}
+
+// «1.440», no «1440» (en español los millares de 4 cifras no llevan punto por defecto).
+const VECES = new Intl.NumberFormat("es-ES", { useGrouping: "always" } as unknown as Intl.NumberFormatOptions);
+
+/**
+ * Una entrada por tarea programada y día: qué hace, cuántas veces corrió y cómo
+ * terminó. Fallo si la última ejecución del día falló; aviso si falló alguna.
+ */
+export function eventosDesdeTareas(datos: TareasCalendario | null | undefined): EventoControl[] {
+  if (!datos) return [];
+  return datos.dias
+    .filter((t) => t.ejecuciones > 0 && (t.ultima || t.primera))
+    .map((t) => {
+      const d = descripcionTarea(t.tarea);
+      const estado: EstadoControl = t.ultimo_estado === "failed" ? "error" : t.fallos > 0 ? "aviso" : "ok";
+      const veces = t.ejecuciones === 1 ? "1 vez" : `${VECES.format(t.ejecuciones)} veces`;
+      const como =
+        t.fallos === 0
+          ? t.ejecuciones === 1
+            ? "terminó bien"
+            : "todas bien"
+          : t.fallos === t.ejecuciones
+            ? t.ejecuciones === 1
+              ? "falló"
+              : "todas fallaron"
+            : `${VECES.format(t.fallos)} con fallo`;
+      return {
+        id: `tarea-${t.dia}-${t.tarea}`,
+        categoria: "tareas" as const,
+        fecha: (t.ultima ?? t.primera) as string,
+        usuario: "Tarea automática",
+        titulo: `${d.conocida ? conMayuscula(d.que) : t.tarea}: ${veces}, ${como}`,
+        estado,
+        datos: {
+          tipo: "tarea" as const,
+          tarea: t,
+          queHace: d.conocida ? conMayuscula(d.que) : "Tarea sin descripción en el panel",
+          cada: d.cada,
+          zona: d.zona,
+          revisionIa: t.tarea === "chat-ia-revision-diaria" ? datos.revision_ia.filter((r) => r.dia === t.dia) : [],
+        },
+      };
+    });
 }

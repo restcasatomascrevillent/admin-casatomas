@@ -57,7 +57,12 @@ export function DiaControlDialog({ dia, onOpenChange }: { dia: DiaControl | null
   const [filtro, setFiltro] = useState<CategoriaControl | null>(null);
   const grupos = useMemo(() => {
     if (!dia) return [];
-    return CATEGORIAS_CONTROL.map((c) => ({ categoria: c, eventos: dia.eventos.filter((e) => e.categoria === c) })).filter(
+    // Las tareas programadas son muchas cada día: primero las que fallaron, luego las que tuvieron algún fallo.
+    const peso = { error: 0, aviso: 1, ok: 2 } as const;
+    return CATEGORIAS_CONTROL.map((c) => {
+      const eventos = dia.eventos.filter((e) => e.categoria === c);
+      return { categoria: c, eventos: c === "tareas" ? [...eventos].sort((a, b) => peso[a.estado] - peso[b.estado]) : eventos };
+    }).filter(
       (g) => g.eventos.length > 0 && (!filtro || g.categoria === filtro),
     );
   }, [dia, filtro]);
