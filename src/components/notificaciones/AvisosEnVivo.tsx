@@ -75,11 +75,13 @@ export function AvisosEnVivo() {
         return;
       }
       for (const alerta of nuevas) {
-        const conFicha = editaReservas && (alerta.tipo === "reserva" || alerta.tipo === "cancelacion");
+        // Mensaje de un cliente (21/12/2026): «Ver» abre la ficha de su reserva, con «Mensajes» abierta.
+        const conFicha =
+          editaReservas && (alerta.tipo === "reserva" || alerta.tipo === "cancelacion" || (alerta.tipo === "mensaje" && !!alerta.reservaId));
         const ver = () => {
           if (!conFicha) return ir(alerta.ruta);
           avisosEnVivo.marcarVistos();
-          editarReserva(alerta.id);
+          editarReserva(alerta.reservaId ?? alerta.id);
         };
         toast(alerta.titulo, {
           ...opciones(alerta.ruta),
