@@ -52,7 +52,7 @@ export function useControlAuditoria(mes: Date) {
     staleTime: 60_000,
     refetchInterval: 120_000,
     queryFn: async (): Promise<ControlMes> => {
-      const [nombres, cambios, ia, facturas, avisos] = await Promise.all([
+      const [nombres, cambios, ia, lector, facturas, avisos] = await Promise.all([
         nombresUsuarios(),
         supabase
           .from("audit_log_visible")
@@ -67,6 +67,15 @@ export function useControlAuditoria(mes: Date) {
           .from("audit_log_visible")
           .select(COLUMNAS_AUDITORIA)
           .in("tipo_evento", ["consulta_ia", "regeneracion_ia"])
+          .gte("created_at", rango[0])
+          .lt("created_at", rango[1])
+          .order("created_at", { ascending: false })
+          .limit(LIMITE_CONTROL),
+        supabase
+          .from("audit_log_visible")
+          .select(COLUMNAS_AUDITORIA)
+          .eq("tabla", "acciones_servidor")
+          .eq("registro_id", "extraer-vino-foto")
           .gte("created_at", rango[0])
           .lt("created_at", rango[1])
           .order("created_at", { ascending: false })
@@ -90,22 +99,24 @@ export function useControlAuditoria(mes: Date) {
       const fallos: string[] = [];
       if (cambios.error) fallos.push("cambios y fotos");
       if (ia.error) fallos.push("conversaciones con la IA");
+      if (lector.error) fallos.push("lector de etiquetas");
       if (facturas.error) fallos.push("subidas de facturas");
       if (avisos.error) fallos.push("avisos de facturas");
       const filasAuditoria = [
         ...((cambios.error ? [] : cambios.data) ?? []),
         ...((ia.error ? [] : ia.data) ?? []),
+        ...((lector.error ? [] : lector.data) ?? []),
       ] as unknown as AuditLogEntry[];
       const trabajos = ((facturas.error ? [] : facturas.data) ?? []) as TrabajoFactura[];
       const listaAvisos = ((avisos.error ? [] : avisos.data) ?? []) as AvisoFactura[];
-      if (fallos.length === 4) throw new Error(cambios.error?.message ?? "No se pudo cargar el control");
+      if (fallos.length === 5) throw new Error(cambios.error?.message ?? "No se pudo cargar el control");
       return {
         eventos: [
           ...eventosDesdeAuditoria(filasAuditoria, nombres),
           ...eventosDesdeFacturas(trabajos, nombres),
           ...eventosDesdeAvisos(listaAvisos),
         ],
-        truncado: [cambios.data, ia.data, facturas.data, avisos.data].some((d) => (d?.length ?? 0) >= LIMITE_CONTROL),
+        truncado: [cambios.data, ia.data, lector.data, facturas.data, avisos.data].some((d) => (d?.length ?? 0) >= LIMITE_CONTROL),
         fallos,
       };
     },
