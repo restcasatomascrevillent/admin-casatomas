@@ -142,3 +142,58 @@ describe("diasDelMes", () => {
     expect(dias[dias.length - 1].fecha.getDay()).toBe(0); // domingo
   });
 });
+
+describe("historial anterior al registro de control", () => {
+  const cambioFoto = (id: string, hora: string, extra: Record<string, unknown> = {}) =>
+    entrada({
+      id,
+      created_at: hora,
+      tabla: "Platos",
+      registro_id: "5",
+      accion: "actualizar",
+      detalles: { antes: { nombre: "Ostra", imagen_url: null, ...extra }, despues: { nombre: "Ostra", imagen_url: "https://x/platos/5-carta-jpg.webp?t=1" } },
+    });
+
+  it("un cambio de foto de un plato sale en «Fotos de platos» y no se repite en «Platos y vinos»", () => {
+    const ev = eventosDesdeAuditoria([cambioFoto("a", "2026-12-15T10:00:00Z")]);
+    expect(ev).toHaveLength(1);
+    expect(ev[0]).toMatchObject({ categoria: "fotos", titulo: "Ha subido la foto del plato «Ostra»" });
+    expect(ev[0].datos).toMatchObject({ tipo: "foto", foto: { fotoFinal: "https://x/platos/5-carta-jpg.webp?t=1", miniatura: null, recorte: "con_fondo" } });
+  });
+
+  it("si además cambian otros campos, sale en los dos sitios", () => {
+    const ev = eventosDesdeAuditoria([cambioFoto("a", "2026-12-15T10:00:00Z", { precio_eur: 3 })]);
+    expect(ev.map((e) => e.categoria).sort()).toEqual(["carta", "fotos"]);
+  });
+
+  it("no duplica la foto que ya cuenta el registro de control", () => {
+    const ev = eventosDesdeAuditoria([
+      cambioFoto("a", "2026-12-21T10:00:00Z"),
+      entrada({ id: "c", created_at: "2026-12-21T10:00:20Z", accion: "ejecutar", tabla: "control_panel", registro_id: "5", detalles: { tipo_evento: "foto_carta", tabla_ficha: "Platos", nombre: "Ostra" } }),
+    ]);
+    expect(ev.map((e) => e.id)).toEqual(["c"]);
+  });
+
+  it("las lecturas de etiqueta del servidor salen en «Lector de vinos», salvo que ya esté la del control", () => {
+    const servidor = (id: string, hora: string, resultado = "completada") =>
+      entrada({ id, created_at: hora, accion: "ejecutar", tabla: "acciones_servidor", registro_id: "extraer-vino-foto", resultado, detalles: { operacion: "extraer-vino-foto", resultado } });
+    const ev = eventosDesdeAuditoria([
+      servidor("s1", "2026-12-15T10:00:00Z"),
+      servidor("s2", "2026-12-15T11:00:00Z", "fallida"),
+      servidor("s3", "2026-12-21T10:00:00Z"),
+      entrada({ id: "c", created_at: "2026-12-21T10:00:02Z", accion: "ejecutar", tabla: "control_panel", detalles: { tipo_evento: "lector_etiqueta_vino", datos: { nombre: "Albariño" } } }),
+    ]);
+    expect(ev.map((e) => [e.id, e.categoria, e.estado])).toEqual([
+      ["c", "vinos", "ok"],
+      ["lector-s1", "vinos", "ok"],
+      ["lector-s2", "vinos", "error"],
+    ]);
+  });
+
+  it("la foto de un vino cambiada va a «Lector de vinos»", () => {
+    const [ev] = eventosDesdeAuditoria([
+      entrada({ id: "v", created_at: "2026-12-15T10:00:00Z", tabla: "Vinos", registro_id: "9", accion: "actualizar", detalles: { antes: { nombre: "Albariño", imagen_url: "https://x/a.webp?t=1" }, despues: { nombre: "Albariño", imagen_url: "https://x/a.webp?t=2" } } }),
+    ]);
+    expect(ev).toMatchObject({ categoria: "vinos", titulo: "Ha cambiado la foto del vino «Albariño»" });
+  });
+});
