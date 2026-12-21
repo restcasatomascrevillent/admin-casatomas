@@ -2,6 +2,25 @@
 
 Publicaciones en producción de admin-casatomas. Cada entrada la escribe `scripts/release.mjs` al preparar la release y recoge solo los cambios incluidos en ella. La numeración 1.x empieza en 1.0.0; las versiones 0.N anteriores están en las Releases de GitHub.
 
+## [1.66.0] - 2026-12-19
+
+Objetivo: Publicar las 9 tareas probadas en la demo (Atrás de Android, buscador de carta, Control de auditoría, conocimiento de tarifas, márgenes con la carta, lupa de reservas, revisión del chat IA, carta de vinos, correos al cliente), el filtro de correos de la demo y Tareas programadas en Tickets
+
+### Añadido
+- Carta: buscador arriba que busca en toda la carta ([#420](https://github.com/restcasatomascrevillent/admin-casatomas/pull/420))
+- Auditoria: pestaña «Control» con calendario mensual ([#419](https://github.com/restcasatomascrevillent/admin-casatomas/pull/419))
+- Facturas: base de conocimiento de tarifas ([#422](https://github.com/restcasatomascrevillent/admin-casatomas/pull/422))
+- Reservas: la lupa de Hoy salta al día de la reserva buscada ([#423](https://github.com/restcasatomascrevillent/admin-casatomas/pull/423))
+- Tickets: subpestaña Tareas programadas [deploy] ([#429](https://github.com/restcasatomascrevillent/admin-casatomas/pull/429))
+
+### Cambiado
+- Movil: «Atrás» de Android vuelve a la pantalla anterior ([#421](https://github.com/restcasatomascrevillent/admin-casatomas/pull/421))
+- Margenes: comparar con la carta, sin la tienda ([#424](https://github.com/restcasatomascrevillent/admin-casatomas/pull/424))
+- Correos: en la demo solo salen correos a las direcciones de prueba ([#428](https://github.com/restcasatomascrevillent/admin-casatomas/pull/428))
+
+### Otros
+- Staging: integrar revisión chat IA, carta de vinos y correos al cliente ([#426](https://github.com/restcasatomascrevillent/admin-casatomas/pull/426))
+
 ## [1.65.0] - 2026-12-18
 
 Objetivo: La IA del panel pasa de OpenAI a Claude: OCR, chats, vinos, Instagram y textos
