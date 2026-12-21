@@ -20,6 +20,8 @@ export function rutaDeAviso(
   // Las solicitudes viven en la pestaña unificada «Reservas», filtradas por «Solicitudes sin resolver».
   if (n.referencia_tipo === "solicitud") return "/reservas?tab=reservas&status=solicitudes";
   // Respuesta de un cliente que no se sabe de qué reserva es (20270101100000): Reservas › Mensajes, para asignarla.
+  // Respuesta de un cliente a un correo de su reserva (21/12/2026): Reservas › Mensajes.
+  if (n.tipo === "reserva_mensaje" && n.referencia_tipo === "reserva") return "/reservas?tab=mensajes";
   if (n.referencia_tipo === "mensaje_sin_asignar") return "/reservas?tab=mensajes&ver=sin_asignar";
   if (n.referencia_tipo === "facturas_cargar") return "/facturas?tab=cargar";
   if (n.referencia_tipo === "facturas_productos") return "/facturas?tab=productos";

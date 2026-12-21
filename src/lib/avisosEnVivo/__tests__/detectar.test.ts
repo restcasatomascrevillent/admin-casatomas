@@ -162,3 +162,28 @@ describe("silenciar", () => {
     avisosEnVivo.ponerSonido(true);
   });
 });
+
+describe("detectarNuevas · mensajes de clientes (21/12/2026)", () => {
+  const msg = { id: "m1", reserva_id: "r1", de: "laura@x.es", texto: "Llegaremos\n10 min tarde", asunto: "Re: Tu reserva", reserva: { nombre: "Laura" } };
+
+  it("una respuesta nueva avisa como «Nuevo mensaje de reserva» y lleva a su reserva", () => {
+    const { nuevas } = detectarNuevas({ porGestionar: [], canceladas: [], mensajes: [msg], avisados: new Set(), primeraVez: false, esPropio: () => false });
+    expect(nuevas).toEqual([
+      expect.objectContaining({ clave: "mensaje-m1", tipo: "mensaje", titulo: "Nuevo mensaje de reserva", texto: "Laura · «Llegaremos 10 min tarde»", reservaId: "r1" }),
+    ]);
+  });
+
+  it("sin reserva: «sin asignar», a la bandeja", () => {
+    const { nuevas } = detectarNuevas({
+      porGestionar: [], canceladas: [], mensajes: [{ ...msg, reserva_id: null, reserva: null }], avisados: new Set(), primeraVez: false, esPropio: () => false,
+    });
+    expect(nuevas[0]).toMatchObject({ titulo: "Nuevo mensaje sin asignar", ruta: "/reservas?tab=mensajes&ver=sin_asignar", texto: expect.stringContaining("laura@x.es") });
+  });
+
+  it("no repite ni avisa en la primera lectura", () => {
+    const primera = detectarNuevas({ porGestionar: [], canceladas: [], mensajes: [msg], avisados: new Set(), primeraVez: true, esPropio: () => false });
+    expect(primera.nuevas).toEqual([]);
+    const otra = detectarNuevas({ porGestionar: [], canceladas: [], mensajes: [msg], avisados: primera.avisados, primeraVez: false, esPropio: () => false });
+    expect(otra.nuevas).toEqual([]);
+  });
+});
