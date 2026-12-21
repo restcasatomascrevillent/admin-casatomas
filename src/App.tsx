@@ -12,6 +12,7 @@ import type { SectionKey } from "@/hooks/useUserRole";
 import { SuperAdminProvider } from "@/hooks/useSuperAdmin";
 import { GestorRecortes } from "@/components/carta/recorte/GestorRecortes";
 import { useVisualViewportVars } from "@/hooks/useVisualViewportVars";
+import { useScrollAtascado } from "@/hooks/useScrollAtascado";
 import { ColaSubidaProvider } from "@/components/facturas/ColaSubidaProvider";
 import { ColaVideosProvider } from "@/components/carta/video/ColaVideosProvider";
 import { rutaServicios } from "@/components/servicios/pestanas";
@@ -104,6 +105,8 @@ const bajoDemanda = (contenido: ReactNode) => <Suspense fallback={<CargandoPagin
 /** Publica --vv-h/--vv-top/--vv-bottom (viewport visual, sin teclado) para diálogos y hojas en tablet. */
 function VisualViewportVars() {
   useVisualViewportVars();
+  // iPhone: la página no se queda subida, con hueco en blanco debajo, al cerrar el teclado.
+  useScrollAtascado();
   return null;
 }
 
