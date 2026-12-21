@@ -66,6 +66,8 @@ const VISTAS = [
   { nombre: "escritorio", viewport: { width: 1440, height: 900 } },
 ];
 const irALogs = async (page) => { await page.getByRole("tab", { name: "Logs en Drive" }).click(); await page.getByText("Semanas guardadas").waitFor({ timeout: 15_000 }); };
+// En el móvil solo está desplegada la última semana: la pantalla tiene que caber en poco más de dos pantallas.
+const ALTO_MAXIMO_MOVIL = 2.2;
 const PANTALLAS = [
   { id: "1-subpestanas-registro", ir: async () => {} },
   { id: "2-logs-en-drive", entera: true, ir: irALogs },
@@ -97,6 +99,11 @@ for (const v of VISTAS) {
     await page.screenshot({ path: `${nombre}.png` });
     const [ancho, visible] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
     if (ancho > visible) { fallos++; console.log(`${v.nombre}/${p.id}: la página se desborda en horizontal (${ancho} px de ${visible})`); }
+    if (p.entera && v.movil) {
+      const alto = await page.evaluate(() => { const c = document.querySelector(".overflow-y-auto"); return (c ? c.scrollHeight : 0) + (c ? c.getBoundingClientRect().top : 0); });
+      if (alto > v.viewport.height * ALTO_MAXIMO_MOVIL) { fallos++; console.log(`${v.nombre}/${p.id}: la pantalla mide ${Math.round(alto)} px, más de ${ALTO_MAXIMO_MOVIL} pantallas`); }
+      else console.log(`${v.nombre}/${p.id}: ${Math.round(alto)} px de alto (${(alto / v.viewport.height).toFixed(1)} pantallas)`);
+    }
     if (p.entera) {
       // Página entera: se quita el alto fijo y el scroll propio de cada región.
       await page.evaluate(() => {
