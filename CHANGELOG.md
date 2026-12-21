@@ -2,6 +2,13 @@
 
 Publicaciones en producción de admin-casatomas. Cada entrada la escribe `scripts/release.mjs` al preparar la release y recoge solo los cambios incluidos en ella. La numeración 1.x empieza en 1.0.0; las versiones 0.N anteriores están en las Releases de GitHub.
 
+## [1.68.0] - 2026-12-21
+
+Objetivo: Tareas programadas en el Control de Auditoría
+
+### Añadido
+- Auditoria: tareas programadas en Control e identificador lectura-subida de vinos ([#437](https://github.com/restcasatomascrevillent/admin-casatomas/pull/437))
+
 ## [1.67.0] - 2026-12-21
 
 Objetivo: Arreglos del móvil y de los logs en Drive, mensajes de reserva en vivo, Control con historial y nueva pantalla de Logs en Drive
