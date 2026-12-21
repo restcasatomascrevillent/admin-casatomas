@@ -5,9 +5,12 @@ import {
   eventosDesdeAuditoria,
   eventosDesdeAvisos,
   eventosDesdeFacturas,
+  eventosDesdeTareas,
+  claveDia,
   limitesMes,
   type AvisoFactura,
   type EventoControl,
+  type TareasCalendario,
   type TrabajoFactura,
 } from "@/lib/control/calendario";
 
@@ -52,7 +55,7 @@ export function useControlAuditoria(mes: Date) {
     staleTime: 60_000,
     refetchInterval: 120_000,
     queryFn: async (): Promise<ControlMes> => {
-      const [nombres, cambios, ia, lector, facturas, avisos] = await Promise.all([
+      const [nombres, cambios, ia, lector, facturas, avisos, tareas] = await Promise.all([
         nombresUsuarios(),
         supabase
           .from("audit_log_visible")
@@ -95,6 +98,12 @@ export function useControlAuditoria(mes: Date) {
           .lt("created_at", rango[1])
           .order("created_at", { ascending: false })
           .limit(LIMITE_CONTROL),
+        // Resumen diario de las tareas programadas (la función aún no está en los tipos generados).
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (supabase as any).rpc("tareas_programadas_calendario", {
+          p_desde: claveDia(desde),
+          p_hasta: claveDia(new Date(hasta.getFullYear(), hasta.getMonth(), hasta.getDate() - 1)),
+        }) as Promise<{ data: TareasCalendario | null; error: { message: string } | null }>,
       ]);
       const fallos: string[] = [];
       if (cambios.error) fallos.push("cambios y fotos");
@@ -102,6 +111,7 @@ export function useControlAuditoria(mes: Date) {
       if (lector.error) fallos.push("lector de etiquetas");
       if (facturas.error) fallos.push("subidas de facturas");
       if (avisos.error) fallos.push("avisos de facturas");
+      if (tareas.error) fallos.push("tareas programadas");
       const filasAuditoria = [
         ...((cambios.error ? [] : cambios.data) ?? []),
         ...((ia.error ? [] : ia.data) ?? []),
@@ -109,12 +119,13 @@ export function useControlAuditoria(mes: Date) {
       ] as unknown as AuditLogEntry[];
       const trabajos = ((facturas.error ? [] : facturas.data) ?? []) as TrabajoFactura[];
       const listaAvisos = ((avisos.error ? [] : avisos.data) ?? []) as AvisoFactura[];
-      if (fallos.length === 5) throw new Error(cambios.error?.message ?? "No se pudo cargar el control");
+      if (fallos.length === 6) throw new Error(cambios.error?.message ?? "No se pudo cargar el control");
       return {
         eventos: [
           ...eventosDesdeAuditoria(filasAuditoria, nombres),
           ...eventosDesdeFacturas(trabajos, nombres),
           ...eventosDesdeAvisos(listaAvisos),
+          ...eventosDesdeTareas(tareas.error ? null : tareas.data),
         ],
         truncado: [cambios.data, ia.data, lector.data, facturas.data, avisos.data].some((d) => (d?.length ?? 0) >= LIMITE_CONTROL),
         fallos,

@@ -108,6 +108,7 @@
     "test:conocimiento:db": "node scripts/test-conocimiento-facturas.mjs",
     "test:chat-ia-revision:db": "node scripts/test-chat-ia-revision.mjs",
     "test:tareas-programadas:db": "node scripts/test-tareas-programadas.mjs",
+    "test:tareas-programadas-dias:db": "node scripts/test-tareas-programadas-dias.mjs",
     "test:mensajes-reserva:db": "node scripts/test-mensajes-reserva.mjs"
   },
   "dependencies": {

@@ -43,6 +43,11 @@ export function DetalleEventoControl({ evento }: { evento: EventoControl }) {
       return (
         <div className="space-y-3">
           <FotosControl foto={d.foto} subida={d.miniatura} etiquetaSubida="Foto que leyó la IA" />
+          {d.lecturaId && !d.foto && (
+            <p className="break-all text-xs text-muted-foreground">
+              Identificador de la lectura: {d.lecturaId}. Aún no se ha guardado ningún vino con esta lectura.
+            </p>
+          )}
           {d.error && <p className="rounded-md bg-destructive/10 p-2 text-sm text-destructive">Motivo del fallo: {d.error}</p>}
           {d.aviso && <p className="rounded-md bg-amber-50 p-2 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">{d.aviso}</p>}
           {leidos.length > 0 && (
@@ -66,6 +71,48 @@ export function DetalleEventoControl({ evento }: { evento: EventoControl }) {
       return <ConversacionIa mensajes={d.mensajes} />;
     case "cambio":
       return <DetalleEntrada entrada={d.entrada} />;
+    case "tarea": {
+      const t = d.tarea;
+      const hora = (iso: string | null) => (iso ? HORA.format(new Date(iso)) : "—");
+      const dia = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString("es-ES", { day: "numeric", month: "long" });
+      return (
+        <div className="space-y-2 text-sm">
+          <p>
+            <span className="text-muted-foreground">Qué hace:</span> {d.queHace}.
+            {d.cada ? ` Se lanza ${d.cada}.` : ""}
+          </p>
+          <p>
+            <span className="text-muted-foreground">Este día:</span> {t.ejecuciones.toLocaleString("es-ES")}{" "}
+            {t.ejecuciones === 1 ? "ejecución" : "ejecuciones"}
+            {t.ejecuciones > 1 ? `, de las ${hora(t.primera)} a las ${hora(t.ultima)}` : `, a las ${hora(t.ultima)}`}
+            {t.segundos_media != null ? ` · ${Number(t.segundos_media).toLocaleString("es-ES", { maximumFractionDigits: 1 })} s de media` : ""}.
+          </p>
+          <p>
+            <span className="text-muted-foreground">Cómo terminó:</span>{" "}
+            {t.fallos === 0
+              ? "todas las ejecuciones terminaron bien."
+              : `${t.fallos.toLocaleString("es-ES")} de ${t.ejecuciones.toLocaleString("es-ES")} fallaron; la última ${t.ultimo_estado === "failed" ? "falló" : "terminó bien"}.`}
+          </p>
+          {d.revisionIa.map((r) => (
+            <p key={r.dia_revisado}>
+              <span className="text-muted-foreground">Qué hizo:</span> {r.terminado ? "revisó" : "lleva revisadas"} {r.revisadas} de {r.total} respuestas del{" "}
+              {dia(r.dia_revisado)}
+              {r.terminado ? "" : " (sin terminar)"}.{r.error ? ` Último error: ${r.error}` : ""}
+            </p>
+          ))}
+          {t.ultimo_fallo && (
+            <p className="rounded-md bg-destructive/10 p-2 text-destructive [overflow-wrap:anywhere]">
+              Último fallo ({hora(t.ultimo_fallo_en)}): {t.ultimo_fallo}
+            </p>
+          )}
+          <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+            {d.zona ? `${d.zona} · ` : ""}Nombre técnico: {t.tarea}
+            {t.horario ? ` · horario ${t.horario}` : ""}
+            {t.fallos === 0 && t.ultimo_mensaje ? ` · respuesta de la última: ${t.ultimo_mensaje}` : ""}
+          </p>
+        </div>
+      );
+    }
   }
 }
 
