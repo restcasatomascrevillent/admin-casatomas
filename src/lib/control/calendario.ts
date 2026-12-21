@@ -101,6 +101,11 @@ function quien(e: Pick<AuditLogEntry, "actor_user_id" | "actor_label" | "actor_e
   return n || e.actor_label || e.actor_email || "Desconocido";
 }
 
+/** Columnas que cambian solas y no cuentan como «otro cambio». */
+const SIN_INTERES = ["id", "created_at", "updated_at", "actualizado_en", "modified_at", "updated_by", "embedding"];
+/** Dos registros del mismo hecho (el de control y el del historial) caen a menos de esto. */
+const MS_MISMO_HECHO = 3 * 60_000;
+
 const TABLA_CATEGORIA: Record<string, CategoriaControl> = {
   novedades: "novedades",
   menus_diarios: "menu",
@@ -178,6 +183,8 @@ export function eventosDesdeAuditoria(entradas: AuditLogEntry[], nombres: Map<st
   const lectores = new Map<string, EventoControl & { datos: Extract<DatosControl, { tipo: "lector" }> }>();
   const fotosVino: AuditLogEntry[] = [];
   const conversaciones = new Map<string, EventoControl & { datos: Extract<DatosControl, { tipo: "conversacion" }> }>();
+  const fotosDeFicha: AuditLogEntry[] = [];
+  const lecturasServidor: AuditLogEntry[] = [];
 
   // Del más antiguo al más reciente: la conversación sale en orden y la lectura va antes que su foto.
   const ordenadas = [...entradas].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
@@ -260,7 +267,26 @@ export function eventosDesdeAuditoria(entradas: AuditLogEntry[], nombres: Map<st
       eventos.push(ev);
       continue;
     }
+    // Lector de etiquetas visto desde el servidor (lo único que hay de antes del 21/12/2026).
+    if (e.tabla === "acciones_servidor" && (e.registro_id === "extraer-vino-foto" || String(d.operacion ?? "").startsWith("extraer-vino-foto"))) {
+      lecturasServidor.push(e);
+      continue;
+    }
     const categoria = TABLA_CATEGORIA[e.tabla ?? ""];
+    // Cambio de foto de un plato o un vino sacado del propio cambio de la ficha.
+    if ((e.tabla === "Platos" || e.tabla === "Vinos") && (e.accion === "crear" || e.accion === "actualizar")) {
+      const antes = obj(d.antes);
+      const despues = obj(d.despues);
+      const urlAntes = texto(antes.imagen_url);
+      const urlDespues = texto(despues.imagen_url);
+      if (urlAntes !== urlDespues && (e.accion === "actualizar" || urlDespues)) {
+        fotosDeFicha.push(e);
+        const otros = Object.keys({ ...antes, ...despues }).some(
+          (c) => !["imagen_url", ...SIN_INTERES].includes(c) && JSON.stringify(antes[c]) !== JSON.stringify(despues[c]),
+        );
+        if (e.accion === "actualizar" && !otros) continue; // solo cambió la foto: no se repite en «Platos y vinos»
+      }
+    }
     if (categoria && ["crear", "actualizar", "eliminar"].includes(e.accion)) {
       eventos.push({
         id: e.id,
@@ -272,6 +298,55 @@ export function eventosDesdeAuditoria(entradas: AuditLogEntry[], nombres: Map<st
         datos: { tipo: "cambio", entrada: e },
       });
     }
+  }
+
+  // Lo sacado del historial solo entra si el registro de control (más completo) no lo cuenta ya.
+  const cerca = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b)) <= MS_MISMO_HECHO;
+  const controlFotos = ordenadas.filter((e) => e.tabla === "control_panel" && obj(e.detalles).tipo_evento === "foto_carta");
+  for (const e of fotosDeFicha) {
+    if (controlFotos.some((c) => obj(c.detalles).tabla_ficha === e.tabla && c.registro_id === e.registro_id && cerca(c.created_at, e.created_at))) continue;
+    const d = obj(e.detalles);
+    const fila = { ...obj(d.antes), ...obj(d.despues) };
+    const nombre = texto(fila.nombre);
+    const final = texto(obj(d.despues).imagen_url);
+    const habia = !!texto(obj(d.antes).imagen_url);
+    const ficha = e.tabla === "Vinos" ? "vino" : "plato";
+    eventos.push({
+      id: `foto-${e.id}`,
+      categoria: e.tabla === "Vinos" ? "vinos" : "fotos",
+      fecha: e.created_at,
+      usuario: quien(e, nombres),
+      titulo: `Ha ${final ? (habia ? "cambiado" : "subido") : "quitado"} la foto del ${ficha}${nombre ? ` «${nombre}»` : ""}`,
+      estado: "ok",
+      datos: {
+        tipo: "foto",
+        foto: {
+          tablaFicha: e.tabla,
+          fichaId: e.registro_id,
+          nombre,
+          miniatura: null,
+          fotoFinal: final,
+          recorte: final && /-carta-/.test(final) ? "con_fondo" : null,
+          eleccion: null,
+          originalEnDrive: null,
+          aviso: null,
+        },
+      },
+    });
+  }
+  const controlLectores = ordenadas.filter((e) => e.tabla === "control_panel" && obj(e.detalles).tipo_evento === "lector_etiqueta_vino");
+  for (const e of lecturasServidor) {
+    if (controlLectores.some((c) => c.actor_user_id === e.actor_user_id && cerca(c.created_at, e.created_at))) continue;
+    const fallo = (e.resultado ?? obj(e.detalles).resultado) === "fallida";
+    eventos.push({
+      id: `lector-${e.id}`,
+      categoria: "vinos",
+      fecha: e.created_at,
+      usuario: quien(e, nombres),
+      titulo: fallo ? "El lector de etiquetas no ha podido leer la foto" : "Ha leído la etiqueta de un vino",
+      estado: fallo ? "error" : "ok",
+      datos: { tipo: "lector", miniatura: null, datos: null, error: null, aviso: null, foto: null },
+    });
   }
 
   // Foto del vino: con su lectura si se sabe; si no, sola en «Lector de vinos».

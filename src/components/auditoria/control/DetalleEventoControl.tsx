@@ -38,6 +38,8 @@ export function DetalleEventoControl({ evento }: { evento: EventoControl }) {
       return d.mensaje ? <p className="whitespace-pre-wrap text-sm">{d.mensaje}</p> : null;
     case "lector": {
       const leidos = d.datos ? CAMPOS_LECTURA.filter(([k]) => d.datos?.[k] != null && d.datos?.[k] !== "") : [];
+      if (!d.miniatura && !d.datos && !d.foto && !d.error)
+        return <p className="text-sm text-muted-foreground">De esta lectura solo consta que se hizo y cómo acabó: no hay copia de la foto ni de los datos leídos.</p>;
       return (
         <div className="space-y-3">
           <FotosControl foto={d.foto} subida={d.miniatura} etiquetaSubida="Foto que leyó la IA" />

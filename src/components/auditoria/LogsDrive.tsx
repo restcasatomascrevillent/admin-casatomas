@@ -1,269 +1,317 @@
-import { useEffect, useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
-  ChevronLeft,
+  AlertTriangle,
+  CalendarClock,
+  CheckCircle2,
+  ChevronDown,
   ChevronRight,
-  ExternalLink,
+  Clock,
   FileText,
   FolderOpen,
+  Globe,
+  HardDrive,
   Loader2,
   Save,
-  Search,
+  ScrollText,
+  ServerCrash,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import {
   semanasRecientes,
   useArbolLogsDrive,
   useGuardarSemanaLogs,
-  usePaginaLog,
   type FicheroLog,
   type SemanaLogs,
 } from "@/hooks/useLogsDrive";
+import {
+  INFO_LOGS,
+  cuentaDeLog,
+  diasDeSemana,
+  estadoSemana,
+  etiquetaMes,
+  etiquetaSemana,
+  fechaHoraMadrid,
+  formatoTamano,
+  infoDeLog,
+  lunesDeSemana,
+  proximaCopia,
+  semanasDelArbol,
+  semanasPendientes,
+} from "@/lib/logsDrive";
+import { useIsBelow } from "@/hooks/use-mobile";
+import { cn } from "@/lib/utils";
+import { AuditoriaDiaDrive } from "./logsDrive/AuditoriaDiaDrive";
+import { VisorLog } from "./logsDrive/VisorLog";
 
 /**
  * Super Admin › Auditoría › «Logs en Drive» (petición del dueño, 14/12/2026):
  * la carpeta LOGS de Google Drive (año › mes › semana) consultable desde el
- * panel. Cada lunes a las 00:05 se guarda sola la semana anterior; aquí se
- * puede volver a guardar una de las últimas semanas (la base de datos guarda
- * unos 35 días) y abrir cualquier log para leerlo o buscar en él.
+ * panel. Cada lunes a las 00:05 se guarda sola la semana anterior.
+ *
+ * 21/12/2026, el dueño: «no es intuitivo, no te dice información, no se sabe
+ * lo que se ha hecho ni lo que se puede revisar». Ahora la pantalla dice:
+ *   1. Qué se ha hecho: última copia (cuándo y si está completa), la próxima
+ *      y cuánto hay guardado; y si falta alguna semana, con su botón.
+ *   2. Qué se puede revisar: qué es cada uno de los cuatro ficheros.
+ *   3. Cada semana, con cada fichero por su nombre de verdad y cuántos
+ *      registros tiene. La auditoría se abre por días, con el mismo formato
+ *      que «Por día»; los demás, con hora, resumen, filtro por día y fallos.
  */
 
-const formatoTamano = (b: number | null) =>
-  b === null
-    ? ""
-    : b < 1024 * 1024
-      ? `${Math.max(1, Math.round(b / 1024)).toLocaleString("es-ES")} KB`
-      : `${(b / 1024 / 1024).toLocaleString("es-ES", { maximumFractionDigits: 1 })} MB`;
+const ICONOS: Record<string, typeof FileText> = {
+  "auditoria.log": ScrollText,
+  "web.log": Globe,
+  "admin.log": ServerCrash,
+  "tareas-programadas.log": Clock,
+};
 
-/** «Semana 2026-12-07» → «Semana del 7 al 13 de dic.» */
-export function etiquetaSemana(nombre: string): string {
-  const m = /(\d{4})-(\d{2})-(\d{2})/.exec(nombre);
-  if (!m) return nombre;
-  const ini = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
-  const fin = new Date(ini);
-  fin.setUTCDate(fin.getUTCDate() + 6);
-  const mes = (d: Date) =>
-    d.toLocaleDateString("es-ES", { month: "short", timeZone: "UTC" });
-  return ini.getUTCMonth() === fin.getUTCMonth()
-    ? `Semana del ${ini.getUTCDate()} al ${fin.getUTCDate()} de ${mes(fin)}`
-    : `Semana del ${ini.getUTCDate()} de ${mes(ini)} al ${fin.getUTCDate()} de ${mes(fin)}`;
+function Dato({
+  icono: Icono,
+  titulo,
+  children,
+  tono = "normal",
+}: {
+  icono: typeof FileText;
+  titulo: string;
+  children: React.ReactNode;
+  tono?: "normal" | "bien" | "aviso";
+}) {
+  return (
+    <div className="flex min-w-0 flex-1 basis-full items-start gap-2.5 rounded-md border bg-card px-3 py-2 md:basis-56 md:py-3">
+      <Icono
+        className={cn(
+          "mt-0.5 h-5 w-5 shrink-0",
+          tono === "bien"
+            ? "text-emerald-600 dark:text-emerald-400"
+            : tono === "aviso"
+              ? "text-amber-600 dark:text-amber-400"
+              : "text-muted-foreground",
+        )}
+        aria-hidden="true"
+      />
+      <div className="min-w-0">
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          {titulo}
+        </p>
+        <div className="text-sm text-foreground">{children}</div>
+      </div>
+    </div>
+  );
 }
 
-/** «12 Diciembre» → «Diciembre». */
-const etiquetaMes = (nombre: string) => nombre.replace(/^\d{2}\s+/, "");
+/** Un título que en el móvil es un botón que despliega lo de debajo; en escritorio, solo el título. */
+function CabeceraPlegable({
+  plegable,
+  abierta,
+  onAlternar,
+  className,
+  children,
+}: {
+  plegable: boolean;
+  abierta: boolean;
+  onAlternar: () => void;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  if (!plegable)
+    return (
+      <span className={cn("flex items-center gap-2", className)}>
+        {children}
+      </span>
+    );
+  return (
+    <button
+      type="button"
+      onClick={onAlternar}
+      aria-expanded={abierta}
+      className={cn(
+        "flex min-h-11 w-full items-center gap-2 text-left",
+        className,
+      )}
+    >
+      {children}
+      <ChevronDown
+        className={cn(
+          "ml-auto h-4 w-4 shrink-0 transition-transform motion-reduce:transition-none",
+          abierta && "rotate-180",
+        )}
+        aria-hidden="true"
+      />
+    </button>
+  );
+}
 
-function VisorLog({
+function FilaFichero({
   fichero,
   semana,
-  onCerrar,
+  onAbrir,
+  onAbrirDia,
 }: {
   fichero: FicheroLog;
-  semana: string;
-  onCerrar: () => void;
+  semana: SemanaLogs;
+  onAbrir: (f: FicheroLog) => void;
+  onAbrirDia: (f: FicheroLog, dia: string) => void;
 }) {
-  const [pagina, setPagina] = useState(0);
-  const [borrador, setBorrador] = useState("");
-  const [buscar, setBuscar] = useState("");
-  const { data, isFetching, error } = usePaginaLog(fichero.id, pagina, buscar);
-  useEffect(() => setPagina(0), [buscar]);
+  const info = infoDeLog(fichero.nombre);
+  const Icono = ICONOS[fichero.nombre] ?? FileText;
+  const lunes = lunesDeSemana(semana.nombre);
+  const esAuditoria = fichero.nombre === "auditoria.log" && !!lunes;
+  const cuenta = [
+    cuentaDeLog(info, fichero.lineas),
+    formatoTamano(fichero.bytes),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
-    <Dialog open onOpenChange={(abierto) => !abierto && onCerrar()}>
-      <DialogContent className="flex max-h-[90vh] max-w-5xl flex-col gap-3">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <FileText className="h-5 w-5 shrink-0" aria-hidden="true" />
-            {fichero.nombre}
-          </DialogTitle>
-          <DialogDescription>
-            {etiquetaSemana(semana)} · una línea por registro, en orden de fecha
-            (horas en UTC).
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          className="flex flex-wrap items-center gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setBuscar(borrador.trim());
-          }}
-        >
-          <Input
-            value={borrador}
-            onChange={(e) => setBorrador(e.target.value)}
-            placeholder="Buscar en el log (p. ej. error, un correo, un id…)"
-            aria-label="Buscar en el log"
-            className="h-9 min-w-48 flex-1"
-          />
-          <Button
-            type="submit"
-            size="sm"
-            variant="outline"
-            className="h-9 gap-1.5"
-          >
-            <Search className="h-4 w-4" aria-hidden="true" />
-            Buscar
-          </Button>
-          <Button asChild size="sm" variant="ghost" className="h-9 gap-1.5">
-            <a href={fichero.url} target="_blank" rel="noreferrer">
-              <ExternalLink className="h-4 w-4" aria-hidden="true" />
-              Abrir en Drive
-            </a>
-          </Button>
-        </form>
-        <div className="min-h-48 flex-1 overflow-auto rounded-md border bg-muted/30">
-          {error ? (
-            <p className="m-3 rounded-md bg-destructive/10 px-3 py-3 text-sm text-destructive">
-              {(error as Error).message}
-            </p>
-          ) : !data ? (
-            <div className="flex items-center justify-center py-12">
-              <Loader2
-                className="h-6 w-6 animate-spin text-muted-foreground"
-                aria-label="Cargando"
-              />
-            </div>
-          ) : data.lineas.length === 0 ? (
-            <p className="px-3 py-8 text-center text-sm text-muted-foreground">
-              {buscar
-                ? `Ninguna línea contiene «${buscar}».`
-                : "Este log está vacío: esa semana no hubo registros."}
-            </p>
-          ) : (
-            <ol className="font-mono text-xs leading-relaxed">
-              {data.lineas.map((l) => (
-                <li
-                  key={l.n}
-                  className="flex gap-3 border-b border-border/50 px-2 py-0.5 last:border-0"
-                >
-                  <span className="w-14 shrink-0 select-none text-right tabular-nums text-muted-foreground">
-                    {l.n}
-                  </span>
-                  <span className="min-w-0 whitespace-pre-wrap break-all">
-                    {l.texto}
-                  </span>
-                </li>
-              ))}
-            </ol>
-          )}
+    <li
+      className={cn(
+        "flex flex-col gap-2 px-3 py-2.5",
+        // La auditoría lleva sus siete días debajo; los demás, el botón a la derecha.
+        !esAuditoria && "flex-row items-center",
+      )}
+    >
+      <div className="flex min-w-0 flex-1 items-start gap-2.5">
+        <Icono
+          className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground"
+          aria-hidden="true"
+        />
+        <div className="min-w-0">
+          <p className="text-sm font-medium text-foreground">{info.titulo}</p>
+          <p className="text-xs tabular-nums text-muted-foreground">
+            {cuenta}
+            {cuenta && " · "}
+            <span className="font-mono">{fichero.nombre}</span>
+          </p>
         </div>
-        {data && (
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground sm:text-sm">
-            <p className="tabular-nums">
-              {buscar
-                ? `${data.coincidencias.toLocaleString("es-ES")} de ${data.total_lineas.toLocaleString("es-ES")} líneas contienen «${buscar}»`
-                : `${data.total_lineas.toLocaleString("es-ES")} líneas`}
-              {isFetching && (
-                <Loader2
-                  className="ml-2 inline h-3.5 w-3.5 animate-spin"
-                  aria-hidden="true"
-                />
-              )}
-            </p>
-            {data.paginas > 1 && (
-              <div className="flex items-center gap-1.5">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="h-8 px-2"
-                  disabled={data.pagina === 0}
-                  onClick={() => setPagina(0)}
-                >
-                  Primera
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="h-8 px-2"
-                  disabled={data.pagina === 0}
-                  onClick={() => setPagina(data.pagina - 1)}
-                  aria-label="Anterior"
-                >
-                  <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-                </Button>
-                <span className="min-w-16 text-center tabular-nums">
-                  {data.pagina + 1} / {data.paginas}
-                </span>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="h-8 px-2"
-                  disabled={data.pagina + 1 >= data.paginas}
-                  onClick={() => setPagina(data.pagina + 1)}
-                  aria-label="Siguiente"
-                >
-                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="h-8 px-2"
-                  disabled={data.pagina + 1 >= data.paginas}
-                  onClick={() => setPagina(data.paginas - 1)}
-                >
-                  Última
-                </Button>
-              </div>
-            )}
-          </div>
-        )}
-      </DialogContent>
-    </Dialog>
+      </div>
+      {esAuditoria ? (
+        <div
+          className="flex flex-wrap items-center gap-1 pl-6"
+          role="group"
+          aria-label="Ver la auditoría de un día"
+        >
+          {diasDeSemana(lunes).map((d) => (
+            <button
+              key={d.dia}
+              type="button"
+              onClick={() => onAbrirDia(fichero, d.dia)}
+              title={`Ver la auditoría del ${d.larga}`}
+              aria-label={`Ver la auditoría del ${d.larga}`}
+              className="h-8 rounded-md border px-2 text-xs capitalize text-foreground hover:bg-muted pointer-coarse:h-11 pointer-coarse:px-3"
+            >
+              {d.corta}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-8 shrink-0 gap-1 pointer-coarse:h-11"
+          onClick={() => onAbrir(fichero)}
+          aria-label={`Abrir ${info.titulo}`}
+        >
+          Abrir
+          <ChevronRight className="h-4 w-4" aria-hidden="true" />
+        </Button>
+      )}
+    </li>
   );
 }
 
 function TarjetaSemana({
   semana,
   onAbrir,
+  onAbrirDia,
+  plegable,
+  abiertaAlEmpezar,
 }: {
   semana: SemanaLogs;
   onAbrir: (f: FicheroLog) => void;
+  onAbrirDia: (f: FicheroLog, dia: string) => void;
+  /** En el móvil la semana se pliega: solo se ve su cabecera hasta que se toca. */
+  plegable: boolean;
+  abiertaAlEmpezar: boolean;
 }) {
+  const [abierta, setAbierta] = useState(abiertaAlEmpezar);
+  const visible = !plegable || abierta;
+  const estado = estadoSemana(semana);
+  // Los cuatro de siempre en su orden (auditoría primero); después, cualquier otro que haya en la carpeta.
+  const ordenados = [
+    ...INFO_LOGS.flatMap((i) =>
+      semana.ficheros.filter((f) => f.nombre === i.nombre),
+    ),
+    ...semana.ficheros.filter(
+      (f) => !INFO_LOGS.some((i) => i.nombre === f.nombre),
+    ),
+  ];
   return (
-    <div className="rounded-md border bg-card p-3">
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <p className="text-sm font-medium text-foreground">
-          {etiquetaSemana(semana.nombre)}
-        </p>
-        <a
-          href={semana.url}
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
-          title="Abrir la carpeta en Drive"
-        >
-          <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
-          Drive
-        </a>
+    <div className="overflow-hidden rounded-md border bg-card">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b bg-muted/20 px-3 py-2">
+        {plegable ? (
+          <button
+            type="button"
+            onClick={() => setAbierta((a) => !a)}
+            aria-expanded={abierta}
+            className="-my-1 flex min-h-11 items-center gap-1.5 text-left text-sm font-semibold text-foreground"
+          >
+            <ChevronDown
+              className={cn(
+                "h-4 w-4 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none",
+                !abierta && "-rotate-90",
+              )}
+              aria-hidden="true"
+            />
+            {etiquetaSemana(semana.nombre)}
+          </button>
+        ) : (
+          <p className="text-sm font-semibold text-foreground">
+            {etiquetaSemana(semana.nombre)}
+          </p>
+        )}
+        {estado.completa ? (
+          <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+            Completa
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-700 dark:text-amber-400">
+            <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+            {semana.ficheros.length === 0
+              ? "Carpeta vacía"
+              : `Falta: ${estado.faltan.join(", ")}`}
+          </span>
+        )}
+        {estado.guardado && visible && (
+          <span className="text-xs text-muted-foreground">
+            Guardada el {fechaHoraMadrid(estado.guardado)}
+          </span>
+        )}
+        {visible && (
+          <a
+            href={semana.url}
+            target="_blank"
+            rel="noreferrer"
+            className="ml-auto inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+            title="Abrir la carpeta de la semana en Drive"
+          >
+            <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
+            Carpeta en Drive
+          </a>
+        )}
       </div>
-      {semana.ficheros.length === 0 ? (
-        <p className="text-xs text-muted-foreground">Carpeta vacía.</p>
-      ) : (
-        <ul className="grid gap-1.5 sm:grid-cols-2">
-          {semana.ficheros.map((f) => (
-            <li key={f.id}>
-              <button
-                type="button"
-                onClick={() => onAbrir(f)}
-                className="flex w-full items-center gap-2 rounded-md border px-2.5 py-1.5 text-left text-sm hover:bg-muted pointer-coarse:min-h-11"
-              >
-                <FileText
-                  className="h-4 w-4 shrink-0 text-muted-foreground"
-                  aria-hidden="true"
-                />
-                <span className="min-w-0 flex-1 truncate">{f.nombre}</span>
-                <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-                  {formatoTamano(f.bytes)}
-                </span>
-              </button>
-            </li>
+      {visible && ordenados.length > 0 && (
+        <ul className="divide-y divide-border/60">
+          {ordenados.map((f) => (
+            <FilaFichero
+              key={f.id}
+              fichero={f}
+              semana={semana}
+              onAbrir={onAbrir}
+              onAbrirDia={onAbrirDia}
+            />
           ))}
         </ul>
       )}
@@ -274,123 +322,329 @@ function TarjetaSemana({
 export function LogsDrive() {
   const { data, isLoading, error } = useArbolLogsDrive();
   const { guardar, progreso } = useGuardarSemanaLogs();
-  const semanas = semanasRecientes();
-  const [semanaGuardar, setSemanaGuardar] = useState(semanas[0]);
+  const recientes = useMemo(() => semanasRecientes(), []);
   const [abierto, setAbierto] = useState<{
     fichero: FicheroLog;
     semana: string;
   } | null>(null);
+  const [diaAbierto, setDiaAbierto] = useState<{
+    fichero: FicheroLog;
+    lunes: string;
+    dia: string;
+  } | null>(null);
 
-  const guardarSemana = async () => {
+  // En el móvil (el dueño, 21/12/2026: «en el móvil no quiero scroll infinito») todo lo que no hace falta de
+  // entrada va plegado: las semanas pendientes, la explicación de los ficheros y las semanas que no son la última.
+  const movil = useIsBelow(768);
+  const [verPendientes, setVerPendientes] = useState(false);
+  const [verExplicacion, setVerExplicacion] = useState(false);
+  const semanas = useMemo(() => semanasDelArbol(data), [data]);
+  const pendientes = useMemo(
+    () => semanasPendientes(data, recientes),
+    [data, recientes],
+  );
+  const ultima = semanas[0];
+  const estadoUltima = ultima ? estadoSemana(ultima) : null;
+  const proxima = proximaCopia(recientes[0]);
+  const pesoTotal = semanas.reduce((t, s) => t + estadoSemana(s).bytes, 0);
+  const masAntigua = semanas.at(-1);
+
+  const guardarSemana = async (lunes: string) => {
     try {
-      await guardar(semanaGuardar);
-      toast.success(`${etiquetaSemana(semanaGuardar)}: guardada en Drive`);
+      await guardar(lunes);
+      toast.success(`${etiquetaSemana(lunes)}: guardada en Drive`);
     } catch (e) {
       toast.error((e as Error).message);
     }
   };
 
-  return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/20 p-3 text-sm">
-        <p className="min-w-0 flex-1 text-muted-foreground">
-          Copia de los logs de cada semana en Google Drive, carpeta{" "}
-          <strong className="text-foreground">LOGS</strong> (año › mes ›
-          semana). Se guarda sola cada lunes a las 00:05.
-        </p>
-        {data?.carpeta_url && (
-          <Button asChild size="sm" variant="outline" className="h-9 gap-1.5">
-            <a href={data.carpeta_url} target="_blank" rel="noreferrer">
-              <FolderOpen className="h-4 w-4" aria-hidden="true" />
-              Abrir LOGS en Drive
-            </a>
-          </Button>
-        )}
-        <div className="flex items-center gap-1.5">
-          <select
-            value={semanaGuardar}
-            onChange={(e) => setSemanaGuardar(e.target.value)}
-            aria-label="Semana a guardar"
-            className="h-9 rounded-md border bg-background px-2 text-sm"
-            disabled={!!progreso}
-          >
-            {semanas.map((s) => (
-              <option key={s} value={s}>
-                {etiquetaSemana(s)}
-              </option>
-            ))}
-          </select>
-          <Button
-            size="sm"
-            className="h-9 gap-1.5"
-            onClick={guardarSemana}
-            disabled={!!progreso}
-          >
-            {progreso ? (
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-            ) : (
-              <Save className="h-4 w-4" aria-hidden="true" />
-            )}
-            {progreso
-              ? `Guardando ${progreso.actual} (${progreso.hechos + 1}/4)`
-              : "Guardar en Drive"}
-          </Button>
-        </div>
+  if (isLoading)
+    return (
+      <div className="flex items-center justify-center py-12">
+        <Loader2
+          className="h-8 w-8 animate-spin text-muted-foreground"
+          aria-label="Cargando"
+        />
       </div>
+    );
+  if (error)
+    return (
+      <p className="rounded-md bg-destructive/10 px-3 py-3 text-sm text-destructive">
+        {(error as Error).message}
+      </p>
+    );
 
-      {isLoading ? (
-        <div className="flex items-center justify-center py-12">
-          <Loader2
-            className="h-8 w-8 animate-spin text-muted-foreground"
-            aria-label="Cargando"
-          />
-        </div>
-      ) : error ? (
-        <p className="rounded-md bg-destructive/10 px-3 py-3 text-sm text-destructive">
-          {(error as Error).message}
-        </p>
-      ) : !data || data.anios.length === 0 ? (
-        <p className="px-4 py-12 text-center text-sm text-muted-foreground">
-          Todavía no hay logs en Drive. Elige una semana y pulsa «Guardar en
-          Drive», o espera al lunes.
-        </p>
-      ) : (
-        data.anios.map((anio) => (
-          <section key={anio.id} className="flex flex-col gap-3">
-            <h2 className="text-lg font-semibold text-foreground">
-              {anio.nombre}
-            </h2>
-            {anio.meses.map((mes) => (
-              <div key={mes.id} className="flex flex-col gap-2">
-                <h3 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-                  {etiquetaMes(mes.nombre)}
-                </h3>
-                {mes.semanas.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">Sin semanas.</p>
-                ) : (
-                  <div className="grid gap-2 lg:grid-cols-2">
-                    {mes.semanas.map((s) => (
-                      <TarjetaSemana
-                        key={s.id}
-                        semana={s}
-                        onAbrir={(f) =>
-                          setAbierto({ fichero: f, semana: s.nombre })
-                        }
+  return (
+    <div className="flex flex-col gap-4">
+      <p className="hidden text-sm text-muted-foreground md:block">
+        Cada lunes a las 00:05 se guarda sola en Google Drive una copia de todo
+        lo registrado la semana anterior. El panel solo conserva los últimos 35
+        días (8 en las tareas automáticas); lo más antiguo se consulta aquí.
+      </p>
+
+      {/* 1. Qué se ha hecho */}
+      <section
+        aria-label="Estado de las copias"
+        className="flex flex-wrap gap-2"
+      >
+        <Dato
+          icono={
+            !ultima
+              ? AlertTriangle
+              : estadoUltima?.completa
+                ? CheckCircle2
+                : AlertTriangle
+          }
+          tono={ultima && estadoUltima?.completa ? "bien" : "aviso"}
+          titulo="Última copia"
+        >
+          {ultima && estadoUltima ? (
+            <>
+              <p className="font-medium">{etiquetaSemana(ultima.nombre)}</p>
+              <p className="text-xs text-muted-foreground">
+                {estadoUltima.completa
+                  ? "Completa (4 de 4 ficheros)"
+                  : `Incompleta: falta ${estadoUltima.faltan.join(", ")}`}
+                {estadoUltima.guardado &&
+                  ` · guardada el ${fechaHoraMadrid(estadoUltima.guardado)}`}
+              </p>
+            </>
+          ) : (
+            <p className="font-medium">Todavía no hay ninguna</p>
+          )}
+        </Dato>
+        <Dato icono={CalendarClock} titulo="Próxima copia automática">
+          <p className="font-medium">
+            {proxima.cuando[0].toUpperCase() + proxima.cuando.slice(1)}
+          </p>
+          <p className="hidden text-xs text-muted-foreground md:block">
+            Guardará la {etiquetaSemana(proxima.semana).toLowerCase()}, la que
+            está en curso. Hasta entonces esos días se ven en «Lista» y «Por
+            día».
+          </p>
+        </Dato>
+        <Dato icono={HardDrive} titulo="Guardado en Drive">
+          <p className="font-medium">
+            {semanas.length === 0
+              ? "Nada todavía"
+              : `${semanas.length.toLocaleString("es-ES")} ${semanas.length === 1 ? "semana" : "semanas"} · ${formatoTamano(pesoTotal)}`}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            {masAntigua &&
+              semanas.length > 1 &&
+              `Desde la ${etiquetaSemana(masAntigua.nombre).toLowerCase()}. `}
+            {data?.carpeta_url ? (
+              <a
+                href={data.carpeta_url}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 font-medium text-foreground underline-offset-2 hover:underline"
+              >
+                <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                Abrir la carpeta LOGS en Drive
+              </a>
+            ) : (
+              "La carpeta LOGS se crea con la primera copia."
+            )}
+          </p>
+        </Dato>
+      </section>
+
+      {pendientes.length > 0 && (
+        <section
+          aria-label="Semanas sin guardar"
+          className="rounded-md border border-amber-300 bg-amber-50 p-3 dark:border-amber-700 dark:bg-amber-950/40"
+        >
+          <CabeceraPlegable
+            plegable={movil}
+            abierta={verPendientes}
+            onAlternar={() => setVerPendientes((v) => !v)}
+            className="text-sm font-semibold text-amber-900 dark:text-amber-200"
+          >
+            <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {pendientes.length === 1
+              ? "Hay una semana reciente sin guardar del todo"
+              : `Hay ${pendientes.length} semanas recientes sin guardar del todo`}
+          </CabeceraPlegable>
+          <p
+            hidden={movil && !verPendientes}
+            className={cn(
+              "mt-1 text-xs text-amber-900/80 dark:text-amber-200/80",
+              movil && !verPendientes && "hidden",
+            )}
+          >
+            Todavía están en el panel y se pueden guardar ahora. De las tareas
+            automáticas solo se conservan 8 días: en las semanas más antiguas
+            ese fichero saldrá vacío o a medias.
+          </p>
+          <ul
+            hidden={movil && !verPendientes}
+            className={cn(
+              "mt-2 flex flex-col gap-1.5",
+              movil && !verPendientes && "hidden",
+            )}
+          >
+            {pendientes.map((p) => {
+              const guardando = progreso?.semana === p.lunes;
+              return (
+                <li
+                  key={p.lunes}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-background/70 px-2.5 py-1.5 text-sm"
+                >
+                  <span className="min-w-0">
+                    <span className="font-medium text-foreground">
+                      {etiquetaSemana(p.lunes)}
+                    </span>
+                    <span className="text-muted-foreground">
+                      {p.nada
+                        ? " · no está en Drive"
+                        : ` · falta ${p.faltan.join(", ")}`}
+                    </span>
+                  </span>
+                  <Button
+                    size="sm"
+                    className="h-8 gap-1.5 pointer-coarse:h-11"
+                    onClick={() => guardarSemana(p.lunes)}
+                    disabled={!!progreso}
+                    aria-label={`Guardar en Drive la ${etiquetaSemana(p.lunes).toLowerCase()}`}
+                  >
+                    {guardando ? (
+                      <Loader2
+                        className="h-4 w-4 animate-spin"
+                        aria-hidden="true"
                       />
-                    ))}
-                  </div>
-                )}
-              </div>
-            ))}
-          </section>
-        ))
+                    ) : (
+                      <Save className="h-4 w-4" aria-hidden="true" />
+                    )}
+                    {guardando && progreso
+                      ? `Guardando ${infoDeLog(progreso.actual).titulo.toLowerCase()} (${progreso.hechos + 1} de 4)`
+                      : "Guardar en Drive"}
+                  </Button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
       )}
+
+      {/* 2. Qué se puede revisar */}
+      <section aria-labelledby="logs-que-hay" className="flex flex-col gap-2">
+        <h2 id="logs-que-hay">
+          <CabeceraPlegable
+            plegable={movil}
+            abierta={verExplicacion}
+            onAlternar={() => setVerExplicacion((v) => !v)}
+            className="text-sm font-semibold uppercase tracking-wide text-muted-foreground"
+          >
+            Qué se guarda cada semana y para qué sirve
+          </CabeceraPlegable>
+        </h2>
+        <ul
+          hidden={movil && !verExplicacion}
+          className={cn(
+            "grid gap-2 md:grid-cols-2",
+            movil && !verExplicacion && "hidden",
+          )}
+        >
+          {INFO_LOGS.map((i) => {
+            const Icono = ICONOS[i.nombre] ?? FileText;
+            return (
+              <li
+                key={i.nombre}
+                className="flex items-start gap-2.5 rounded-md border bg-muted/20 p-3"
+              >
+                <Icono
+                  className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground"
+                  aria-hidden="true"
+                />
+                <div className="min-w-0 text-sm">
+                  <p className="font-medium text-foreground">{i.titulo}</p>
+                  <p className="text-muted-foreground">{i.queEs}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    <span className="font-medium text-foreground">
+                      Para qué:
+                    </span>{" "}
+                    {i.paraQue}
+                  </p>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      {/* 3. Las semanas guardadas */}
+      <section aria-labelledby="logs-semanas" className="flex flex-col gap-3">
+        <h2
+          id="logs-semanas"
+          className="text-sm font-semibold uppercase tracking-wide text-muted-foreground"
+        >
+          Semanas guardadas
+        </h2>
+        {!data || data.anios.length === 0 ? (
+          <p className="rounded-md border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
+            Todavía no hay ninguna semana en Drive.{" "}
+            {pendientes.length > 0
+              ? "Guarda una de las de arriba o espera al lunes."
+              : "La primera se guardará sola el lunes."}
+          </p>
+        ) : (
+          <>
+            <p className="-mt-1 hidden text-xs text-muted-foreground md:block">
+              En la auditoría, pulsa un día para ver quién hizo qué. En los
+              demás, «Abrir» enseña cada cosa con su hora y deja filtrar por
+              día, buscar y ver solo los fallos.
+            </p>
+            {data.anios.map((anio) =>
+              anio.meses.map((mes) => (
+                <div key={mes.id} className="flex flex-col gap-2">
+                  <h3 className="text-sm font-semibold text-foreground">
+                    {etiquetaMes(mes.nombre)} {anio.nombre}
+                  </h3>
+                  {mes.semanas.length === 0 ? (
+                    <p className="text-xs text-muted-foreground">
+                      Sin semanas.
+                    </p>
+                  ) : (
+                    <div className="grid gap-2 xl:grid-cols-2">
+                      {mes.semanas.map((s) => (
+                        <TarjetaSemana
+                          key={`${s.id}-${movil}`}
+                          semana={s}
+                          plegable={movil}
+                          abiertaAlEmpezar={s.id === ultima?.id}
+                          onAbrir={(f) =>
+                            setAbierto({ fichero: f, semana: s.nombre })
+                          }
+                          onAbrirDia={(f, dia) => {
+                            const lunes = lunesDeSemana(s.nombre);
+                            if (lunes)
+                              setDiaAbierto({ fichero: f, lunes, dia });
+                          }}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )),
+            )}
+          </>
+        )}
+      </section>
 
       {abierto && (
         <VisorLog
           fichero={abierto.fichero}
           semana={abierto.semana}
           onCerrar={() => setAbierto(null)}
+        />
+      )}
+      {diaAbierto && (
+        <AuditoriaDiaDrive
+          fichero={diaAbierto.fichero}
+          lunes={diaAbierto.lunes}
+          diaInicial={diaAbierto.dia}
+          onCerrar={() => setDiaAbierto(null)}
         />
       )}
     </div>
