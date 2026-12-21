@@ -2,6 +2,20 @@
 
 Publicaciones en producción de admin-casatomas. Cada entrada la escribe `scripts/release.mjs` al preparar la release y recoge solo los cambios incluidos en ella. La numeración 1.x empieza en 1.0.0; las versiones 0.N anteriores están en las Releases de GitHub.
 
+## [1.67.0] - 2026-12-21
+
+Objetivo: Arreglos del móvil y de los logs en Drive, mensajes de reserva en vivo, Control con historial y nueva pantalla de Logs en Drive
+
+### Añadido
+- Reservas: los mensajes de clientes llegan en vivo y con aviso grande ([8f5f1aa](https://github.com/restcasatomascrevillent/admin-casatomas/commit/8f5f1aa3f9119741dbd81f8e7ce82ff9c6ba3880))
+- Auditoria: Logs en Drive explica qué se ha guardado y deja leer la auditoría por días [deploy] ([c749d0f](https://github.com/restcasatomascrevillent/admin-casatomas/commit/c749d0f2c47861ac6da56d2a3bc3e17576c57b9e))
+
+### Cambiado
+- Auditoria: el cron de los logs en Drive ya no se queda en 401 ([743d6b9](https://github.com/restcasatomascrevillent/admin-casatomas/commit/743d6b96deb9714256e015702337a7cbeb2483c5))
+- Movil: la página no se queda subida en iPhone y los vinos se pintan por tramos ([798e816](https://github.com/restcasatomascrevillent/admin-casatomas/commit/798e8168fff8835b403bf102146e5702c30111df))
+- Auditoria: Control enseña las fotos de platos y las lecturas de vinos del historial ([a991ceb](https://github.com/restcasatomascrevillent/admin-casatomas/commit/a991ceb2d7a68cafc2aee88b910e442db7873a6e))
+- Auditoria: Logs en Drive cabe en el móvil sin scroll largo ([74b5dec](https://github.com/restcasatomascrevillent/admin-casatomas/commit/74b5dec50dd393e0e3db115e11b1a3fe543e17af))
+
 ## [1.66.0] - 2026-12-19
 
 Objetivo: Publicar las 9 tareas probadas en la demo (Atrás de Android, buscador de carta, Control de auditoría, conocimiento de tarifas, márgenes con la carta, lupa de reservas, revisión del chat IA, carta de vinos, correos al cliente), el filtro de correos de la demo y Tareas programadas en Tickets
