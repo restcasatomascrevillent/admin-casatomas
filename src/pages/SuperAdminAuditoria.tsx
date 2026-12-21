@@ -106,6 +106,10 @@ export default function SuperAdminAuditoria() {
     useState<AuditLogFiltros>(FILTROS_VACIOS);
   const [filtros, setFiltros] = useState<AuditLogFiltros>(FILTROS_VACIOS);
   const [pagina, setPagina] = useState(0);
+  // Subpestañas de la página (21/12/2026, el dueño: «los botones de Control y Logs que sean subpestañas, la
+  // ubicación de ahora no tiene sentido»): estaban mezcladas con Lista / Por día / Por mes, que son tres formas de
+  // ver el mismo registro. Ahora van arriba, bajo el título: Registro · Control · Logs en Drive.
+  const [seccion, setSeccion] = useState("registro");
   const [vista, setVista] = useState("lista");
   // Compartido por las tres pestañas: la clave es siempre el ID de una fila de `audit_log`,
   // así que no hay colisión entre lo que despliega "Lista" y lo que despliega "Por mes"/"Por día".
@@ -247,7 +251,18 @@ export default function SuperAdminAuditoria() {
             restauradas.
           </p>
         )}
-        {vista !== "logs" && vista !== "control" && (
+        <Tabs value={seccion} onValueChange={setSeccion} className="shrink-0">
+          <ChipsSubnivel
+            aria-label="Apartado de la auditoría"
+            chips={[
+              { valor: "registro", etiqueta: "Registro" },
+              { valor: "control", etiqueta: "Control" },
+              { valor: "logs", etiqueta: "Logs en Drive" },
+            ]}
+          />
+        </Tabs>
+
+        {seccion === "registro" && (
           <>
             <FiltrosAuditoria
               pendientes={filtrosPendientes}
@@ -277,8 +292,22 @@ export default function SuperAdminAuditoria() {
           </>
         )}
 
+        {seccion !== "registro" && (
+          <Card className="flex min-h-48 min-w-0 flex-1 flex-col overflow-hidden">
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 lg:p-4">
+              {seccion === "control" && <CalendarioControl />}
+              {seccion === "logs" && <LogsDrive />}
+            </div>
+          </Card>
+        )}
+
         {/* Conserva espacio para los registros incluso al desplegar los filtros. */}
-        <Card className="flex min-h-48 min-w-0 flex-1 flex-col overflow-hidden">
+        <Card
+          className={cn(
+            "flex min-h-48 min-w-0 flex-1 flex-col overflow-hidden",
+            seccion !== "registro" && "hidden",
+          )}
+        >
           <Tabs
             value={vista}
             onValueChange={setVista}
@@ -292,29 +321,25 @@ export default function SuperAdminAuditoria() {
                   { valor: "lista", etiqueta: "Lista" },
                   { valor: "dia", etiqueta: "Por día" },
                   { valor: "mes", etiqueta: "Por mes" },
-                  { valor: "control", etiqueta: "Control" },
-                  { valor: "logs", etiqueta: "Logs en Drive" },
                 ]}
               />
-              {vista !== "logs" && vista !== "control" && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="ml-auto h-9 shrink-0 gap-2 px-2.5 text-muted-foreground hover:text-foreground pointer-coarse:h-11 pointer-coarse:min-w-11"
-                  onClick={actualizar}
-                  aria-label="Actualizar"
-                  title="Actualizar"
-                >
-                  <RefreshCw
-                    className={cn(
-                      "h-4 w-4",
-                      girando && "animate-spin motion-reduce:animate-none",
-                    )}
-                    aria-hidden="true"
-                  />
-                  <span className="hidden sm:inline">Actualizar</span>
-                </Button>
-              )}
+              <Button
+                variant="ghost"
+                size="sm"
+                className="ml-auto h-9 shrink-0 gap-2 px-2.5 text-muted-foreground hover:text-foreground pointer-coarse:h-11 pointer-coarse:min-w-11"
+                onClick={actualizar}
+                aria-label="Actualizar"
+                title="Actualizar"
+              >
+                <RefreshCw
+                  className={cn(
+                    "h-4 w-4",
+                    girando && "animate-spin motion-reduce:animate-none",
+                  )}
+                  aria-hidden="true"
+                />
+                <span className="hidden sm:inline">Actualizar</span>
+              </Button>
             </div>
             <div
               ref={listaRef}
@@ -382,14 +407,6 @@ export default function SuperAdminAuditoria() {
                   expandidasFilas={expandidas}
                   onToggleFila={alternarExpandida}
                 />
-              </TabsContent>
-
-              <TabsContent value="control" className="mt-0 p-3 lg:p-4">
-                {vista === "control" && <CalendarioControl />}
-              </TabsContent>
-
-              <TabsContent value="logs" className="mt-0 p-3 lg:p-4">
-                {vista === "logs" && <LogsDrive />}
               </TabsContent>
             </div>
             {vista === "lista" && !error && total > 0 && (

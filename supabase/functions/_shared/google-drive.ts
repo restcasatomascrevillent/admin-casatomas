@@ -95,6 +95,10 @@ export interface FicheroDrive {
   mimeType: string;
   size?: string;
   createdTime?: string;
+  /** Última vez que cambió el contenido (solo en listarHijos). */
+  modifiedTime?: string;
+  /** Descripción del fichero en Drive (solo en listarHijos). */
+  description?: string;
   parents?: string[];
   trashed?: boolean;
   thumbnailLink?: string;
@@ -253,7 +257,7 @@ export class ClienteDrive {
   async listarImagenes(carpeta: string, maximo = 500): Promise<FicheroDrive[]> {
     if (!esIdDrive(carpeta)) throw new ErrorDrive("Id de carpeta no válido", "respuesta");
     const q = `'${carpeta}' in parents and trashed=false and mimeType contains 'image/'`;
-    const campos = "nextPageToken,files(id,name,mimeType,size,createdTime,parents,thumbnailLink,imageMediaMetadata(width,height,rotation))";
+    const campos = "nextPageToken,files(id,name,mimeType,size,createdTime,modifiedTime,description,parents,thumbnailLink,imageMediaMetadata(width,height,rotation))";
     const salida: FicheroDrive[] = [];
     let pagina: string | undefined;
     do {
