@@ -26,6 +26,19 @@ function Foto({ src, alt, vacio }: { src: string | null; alt: string; vacio: str
  */
 export function FotosControl({ foto, subida, etiquetaSubida = "Foto subida" }: { foto: FotoControl | null; subida?: string | null; etiquetaSubida?: string }) {
   const miniatura = subida ?? foto?.miniatura ?? null;
+  // Sacado del historial (anterior al registro de control): solo se sabe la foto que quedó.
+  if (!miniatura && foto?.fotoFinal)
+    return (
+      <div className="space-y-2">
+        <figure className="space-y-1">
+          <figcaption className="text-xs font-medium text-muted-foreground">Foto que quedó en la ficha</figcaption>
+          <Foto src={foto.fotoFinal} alt="Foto que ha quedado en la ficha" vacio="" />
+        </figure>
+        <p className="text-xs text-muted-foreground">
+          {foto.recorte === "con_fondo" ? "Con el fondo de carta. " : ""}De este cambio no hay copia de la foto que se subió ni del resultado del recorte.
+        </p>
+      </div>
+    );
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2 sm:gap-3">
