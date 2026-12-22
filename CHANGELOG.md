@@ -2,6 +2,15 @@
 
 Publicaciones en producción de admin-casatomas. Cada entrada la escribe `scripts/release.mjs` al preparar la release y recoge solo los cambios incluidos en ella. La numeración 1.x empieza en 1.0.0; las versiones 0.N anteriores están en las Releases de GitHub.
 
+## [1.69.0] - 2026-12-22
+
+Objetivo: Reseñas, logs y consumo de servicios se gestionan desde OficiosOsIA
+
+### Añadido
+- Logs: el panel de OficiosOsIA puede procesar, probar Linear y pedir el resumen con IA ([7ac3307](https://github.com/restcasatomascrevillent/admin-casatomas/commit/7ac330750b0a7bf237e717cdcb6aecf06eadbfe6))
+- Resenas: el panel de OficiosOsIA puede usar el contestador de reseñas ([3aa2369](https://github.com/restcasatomascrevillent/admin-casatomas/commit/3aa2369fa0e859341553bf41df2a8eb58aca527d))
+- Servicios: el panel de OficiosOsIA puede actualizar el consumo de los servicios ([45c133c](https://github.com/restcasatomascrevillent/admin-casatomas/commit/45c133c9503bade8f635cbdf7337a5dd45f95871))
+
 ## [1.68.0] - 2026-12-21
 
 Objetivo: Tareas programadas en el Control de Auditoría
