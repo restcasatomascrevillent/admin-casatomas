@@ -2,6 +2,13 @@
 
 Publicaciones en producción de admin-casatomas. Cada entrada la escribe `scripts/release.mjs` al preparar la release y recoge solo los cambios incluidos en ella. La numeración 1.x empieza en 1.0.0; las versiones 0.N anteriores están en las Releases de GitHub.
 
+## [1.68.1] - 2026-12-22
+
+Objetivo: En Control de Auditoría solo salen las tareas programadas de Tickets
+
+### Cambiado
+- Auditoria: en Control solo salen las tareas programadas de Tickets ([#439](https://github.com/restcasatomascrevillent/admin-casatomas/pull/439))
+
 ## [1.68.0] - 2026-12-21
 
 Objetivo: Tareas programadas en el Control de Auditoría

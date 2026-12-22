@@ -10,6 +10,7 @@
 //    · carta: altas, bajas y cambios de platos y vinos.
 //  Todo son funciones puras (sin Supabase) para probarlas con vitest.
 // ============================================================================
+import { TAREAS } from "@/lib/tareasProgramadas";
 import type { AuditLogEntry } from "@/hooks/useAuditLog";
 import { conMayuscula, tareaSencilla } from "../../../supabase/functions/_shared/logs-web/sencillo";
 
@@ -553,6 +554,10 @@ export function descripcionTarea(nombre: string): { que: string; cada: string | 
   return { que: t.que, cada: t.cada, zona: t.zona, conocida: t.conocida };
 }
 
+// En Control solo salen las tareas de Tickets › Tareas programadas (las que el dueño
+// conoce); el resto son mantenimiento interno y llenaban cada día con ~30 líneas.
+const TAREAS_A_LA_VISTA = new Map(TAREAS.flatMap((t) => (t.job ? [[t.job, t.nombre] as const] : [])));
+
 // «1.440», no «1440» (en español los millares de 4 cifras no llevan punto por defecto).
 const VECES = new Intl.NumberFormat("es-ES", { useGrouping: "always" } as unknown as Intl.NumberFormatOptions);
 
@@ -563,9 +568,10 @@ const VECES = new Intl.NumberFormat("es-ES", { useGrouping: "always" } as unknow
 export function eventosDesdeTareas(datos: TareasCalendario | null | undefined): EventoControl[] {
   if (!datos) return [];
   return datos.dias
-    .filter((t) => t.ejecuciones > 0 && (t.ultima || t.primera))
+    .filter((t) => t.ejecuciones > 0 && (t.ultima || t.primera) && TAREAS_A_LA_VISTA.has(t.tarea))
     .map((t) => {
       const d = descripcionTarea(t.tarea);
+      const nombre = TAREAS_A_LA_VISTA.get(t.tarea) as string;
       const estado: EstadoControl = t.ultimo_estado === "failed" ? "error" : t.fallos > 0 ? "aviso" : "ok";
       const veces = t.ejecuciones === 1 ? "1 vez" : `${VECES.format(t.ejecuciones)} veces`;
       const como =
@@ -583,7 +589,7 @@ export function eventosDesdeTareas(datos: TareasCalendario | null | undefined): 
         categoria: "tareas" as const,
         fecha: (t.ultima ?? t.primera) as string,
         usuario: "Tarea automática",
-        titulo: `${d.conocida ? conMayuscula(d.que) : t.tarea}: ${veces}, ${como}`,
+        titulo: `${nombre}: ${veces}, ${como}`,
         estado,
         datos: {
           tipo: "tarea" as const,
