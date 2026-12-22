@@ -201,14 +201,15 @@ describe("historial anterior al registro de control", () => {
 describe("tareas programadas", () => {
   const base = { horario: "*/5 * * * *", primera: "2026-12-20T00:00:00Z", ultima: "2026-12-20T22:55:00Z", ultimo_mensaje: "1 row", ultimo_fallo_en: null, ultimo_fallo: null, segundos_media: 1.5 };
 
-  it("una entrada por tarea y día, con qué hace, cuántas veces y cómo terminó", async () => {
+  it("solo las tareas de Tickets › Tareas programadas, una entrada por tarea y día con cuántas veces y cómo terminó", async () => {
     const { eventosDesdeTareas } = await import("../calendario");
     const ev = eventosDesdeTareas({
       dias: [
         { ...base, dia: "2026-12-20", tarea: "procesar-logs-web", ejecuciones: 288, fallos: 0, ultimo_estado: "succeeded" },
-        { ...base, dia: "2026-12-20", tarea: "facturas-alertas", ejecuciones: 1, fallos: 1, ultimo_estado: "failed", ultimo_fallo: "ERROR: x", ultimo_fallo_en: base.ultima },
+        { ...base, dia: "2026-12-20", tarea: "logs-drive-semanal", ejecuciones: 1, fallos: 1, ultimo_estado: "failed", ultimo_fallo: "ERROR: x", ultimo_fallo_en: base.ultima },
+        { ...base, dia: "2026-12-20", tarea: "facturas-alertas", ejecuciones: 1, fallos: 1, ultimo_estado: "failed" },
         { ...base, dia: "2026-12-20", tarea: "reanudar-trabajos-ocr", ejecuciones: 1440, fallos: 3, ultimo_estado: "succeeded" },
-        { ...base, dia: "2026-12-20", tarea: "chat-ia-revision-diaria", ejecuciones: 144, fallos: 0, ultimo_estado: "succeeded" },
+        { ...base, dia: "2026-12-20", tarea: "chat-ia-revision-diaria", ejecuciones: 1440, fallos: 3, ultimo_estado: "succeeded" },
         { ...base, dia: "2026-12-20", tarea: "tarea-rara", ejecuciones: 2, fallos: 2, ultimo_estado: "failed" },
         { ...base, dia: "2026-12-20", tarea: "sin-ejecuciones", ejecuciones: 0, fallos: 0, ultimo_estado: null },
       ],
@@ -218,14 +219,12 @@ describe("tareas programadas", () => {
       ],
     });
     expect(ev.map((e) => [e.estado, e.titulo])).toEqual([
-      ["ok", "Agrupa los errores de la web y prepara los tickets: 288 veces, todas bien"],
-      ["error", "Revisa las facturas y prepara las alertas de precios: 1 vez, falló"],
-      ["aviso", "Retoma la lectura de facturas atascadas: 1.440 veces, 3 con fallo"],
-      ["ok", "Revisa las respuestas que dio el chat IA de Facturas el día anterior: 144 veces, todas bien"],
-      ["error", "tarea-rara: 2 veces, todas fallaron"],
+      ["ok", "Revisión diaria de logs: 288 veces, todas bien"],
+      ["error", "Subida de logs y auditoría a Drive: 1 vez, falló"],
+      ["aviso", "Revisión retrospectiva de la IA: 1.440 veces, 3 con fallo"],
     ]);
     expect(ev.every((e) => e.categoria === "tareas" && e.usuario === "Tarea automática" && e.fecha === base.ultima)).toBe(true);
-    const ia = ev[3].datos;
+    const ia = ev[2].datos;
     expect(ia.tipo === "tarea" && ia.revisionIa.map((r) => r.dia_revisado)).toEqual(["2026-12-19"]);
     expect(eventosDesdeTareas(null)).toEqual([]);
   });
