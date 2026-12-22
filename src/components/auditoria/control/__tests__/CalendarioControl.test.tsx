@@ -21,7 +21,7 @@ vi.mock("@/hooks/useControlAuditoria", () => ({
           revision_ia: [],
           dias: [
             { dia: "x", tarea: "procesar-logs-web", horario: "*/5 * * * *", ejecuciones: 12, fallos: 0, primera: enHoy(0), ultima: enHoy(11), ultimo_estado: "succeeded", ultimo_mensaje: "1 row", ultimo_fallo_en: null, ultimo_fallo: null, segundos_media: 2 },
-            { dia: "x", tarea: "facturas-alertas", horario: "15 6 * * *", ejecuciones: 1, fallos: 1, primera: enHoy(6), ultima: enHoy(6), ultimo_estado: "failed", ultimo_mensaje: "ERROR: sin conexión", ultimo_fallo_en: enHoy(6), ultimo_fallo: "ERROR: sin conexión", segundos_media: 1 },
+            { dia: "x", tarea: "logs-drive-semanal", horario: "5 0 * * 1", ejecuciones: 1, fallos: 1, primera: enHoy(6), ultima: enHoy(6), ultimo_estado: "failed", ultimo_mensaje: "ERROR: sin conexión", ultimo_fallo_en: enHoy(6), ultimo_fallo: "ERROR: sin conexión", segundos_media: 1 },
           ],
         }),
         ...eventosDesdeAuditoria([
@@ -63,9 +63,9 @@ describe("CalendarioControl", () => {
     // Tareas programadas: primero la que falló, abierta con su motivo; la otra dice cuántas veces y cómo acabó.
     const tareas = within(ventana).getByRole("region", { name: "Tareas programadas" });
     const filas = within(tareas).getAllByRole("listitem");
-    expect(filas[0]).toHaveTextContent("Revisa las facturas y prepara las alertas de precios: 1 vez, falló");
+    expect(filas[0]).toHaveTextContent("Subida de logs y auditoría a Drive: 1 vez, falló");
     expect(filas[0]).toHaveTextContent("Último fallo (06:00): ERROR: sin conexión");
-    expect(filas[1]).toHaveTextContent("Agrupa los errores de la web y prepara los tickets: 12 veces, todas bien");
+    expect(filas[1]).toHaveTextContent("Revisión diaria de logs: 12 veces, todas bien");
 
     // Solo facturas.
     fireEvent.click(within(ventana).getByRole("button", { name: /Facturas · 1/ }));
