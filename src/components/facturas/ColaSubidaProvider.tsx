@@ -21,6 +21,7 @@ import {
   idToastTanda,
   POSICION_AVISOS,
   type ResumenTanda,
+  TEXTO_CUANDO_NOCTURNA,
   textoResumenTanda,
 } from "@/lib/facturas/colaSubida";
 import {
@@ -40,6 +41,7 @@ import {
   leerPendientesDecidir,
 } from "@/lib/facturas/pendientesDecidir";
 import { useIsCompactNav } from "@/hooks/use-mobile";
+import { CLAVE_LECTURA_NOCTURNA } from "@/lib/facturas/lecturaNocturna";
 
 import { AvisoDuplicadoDialog, type AvisoDuplicado } from "@/components/facturas/AvisoDuplicadoDialog";
 import { IndicadorSubidasFacturas } from "@/components/facturas/IndicadorSubidasFacturas";
@@ -116,7 +118,8 @@ export function ColaSubidaProvider({ children, deps }: Props) {
       const pos = { position: POSICION_AVISOS };
       // Avisos de un albarán (también dentro de una tanda): al Telegram de desarrolladores.
       if (clase === "avisos") avisarFalloAlbaran(r);
-      if (r?.success && !r.duplicado) {
+      if (r?.programada) queryClient.invalidateQueries({ queryKey: [CLAVE_LECTURA_NOCTURNA] });
+      if (r?.success && !r.duplicado && !r.programada) {
         // Documento nuevo: lista, productos, compras y proveedores (QA C-11).
         invalidarTrasDocumento(queryClient);
       }
@@ -146,6 +149,13 @@ export function ColaSubidaProvider({ children, deps }: Props) {
           toast.error("No se ha podido archivar el original", {
             description: `${e.nombre}: los datos están guardados, pero el fichero no. Guarda una copia a mano y avisa al administrador.`,
             action: ver,
+            ...pos,
+          });
+          break;
+        case "programada":
+          toast.success("Documento subido", {
+            description: `${e.nombre}: se leerá ${TEXTO_CUANDO_NOCTURNA}.`,
+            action: irACargar,
             ...pos,
           });
           break;

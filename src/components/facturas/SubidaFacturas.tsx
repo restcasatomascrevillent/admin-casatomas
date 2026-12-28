@@ -38,6 +38,7 @@ import { useCorreccionDocumento, usePermisosFacturas } from "@/hooks/usePermisos
 import { useDecisionDuplicado } from "./useDecisionDuplicado";
 import { CalendarioSubidas } from "./CalendarioSubidas";
 import { AvisosAbreviaturas } from "./AvisosAbreviaturas";
+import { LecturaNocturna } from "./LecturaNocturna";
 
 /** Título del aviso de un fichero que no se admite. */
 const TITULO_RECHAZO: Record<CausaRechazo, string> = {
@@ -230,6 +231,9 @@ export function SubidaFacturas() {
         aria-label="Hacer una foto de la factura o albarán"
         onChange={(e) => anadir(e.target.files)}
       />
+
+      {/* Lectura nocturna: lo que espera a las 03:00 y lo que no se pudo leer */}
+      <LecturaNocturna />
 
       {/* Barra de progreso de la tanda en marcha */}
       {progreso && (
@@ -563,6 +567,8 @@ function IconoEstado({ nivel, e }: { nivel: NivelFila; e: ElementoCola }) {
   const r = e.resultado;
   // Guardado pero SIN original: en rojo (hay que guardar una copia a mano).
   if (r?.success && r.archivoGuardado === false) return <XCircle className={cn(base, "text-destructive")} aria-hidden="true" />;
+  // Subido y en espera de la lectura de madrugada: reloj tranquilo, no un check de «guardado».
+  if (r?.programada) return <Clock className={cn(base, "text-muted-foreground")} aria-hidden="true" />;
   // Sigue (o se quedó parado) en el servidor: reloj, no rojo.
   if (e.lento || (r && !r.success && (r.sigueEnServidor || r.parado))) {
     return <Clock className={cn(base, "text-amber-600 dark:text-amber-400")} aria-hidden="true" />;
@@ -613,8 +619,10 @@ function FilaEnviado({
 }) {
   const r = e.resultado;
   const linea = lineaEstado(e);
-  const tipo = r?.success ? tipoDocumento(r) : null;
-  const sinOriginal = !!r?.success && r.archivoGuardado === false;
+  // «programada» es success pero todavía no hay documento que ver ni corregir.
+  const guardado = !!r?.success && !r.programada;
+  const tipo = guardado ? tipoDocumento(r) : null;
+  const sinOriginal = guardado && r?.archivoGuardado === false;
   const enServidor = !!r && !r.success && (r.parado || r.sigueEnServidor);
   // En marcha (menos el camino síncrono) o parado en el servidor: se puede cancelar / quitar.
   const cancelable = (e.fase !== "terminado" && puedeCancelar(e)) || (enServidor && !!e.trabajoId);
@@ -629,7 +637,7 @@ function FilaEnviado({
         <p className={cn("break-words text-xs", sinOriginal ? "font-medium text-destructive" : "text-muted-foreground")}>
           {linea.texto}
           {/* Lo que costó leerlo (también si resultó duplicado: la lectura se pagó igual). */}
-          {r?.success && r.costeUsd !== undefined && (
+          {guardado && r?.costeUsd !== undefined && (
             <>
               {" · "}
               <CosteLecturaDocumento costeUsd={r.costeUsd} />
@@ -674,7 +682,7 @@ function FilaEnviado({
           <X className="h-4 w-4" aria-hidden="true" />
         </Button>
       )}
-      {r?.success && consultar && (
+      {guardado && consultar && (
         <Link
           to={rutaDocumento(r.facturaId)}
           aria-label={`Ver ${e.nombre}`}
@@ -683,7 +691,7 @@ function FilaEnviado({
           Ver
         </Link>
       )}
-      {r?.success && !consultar && !r.duplicado && r.facturaId ? (
+      {guardado && r && !consultar && !r.duplicado && r.facturaId ? (
         <Button
           type="button"
           variant="ghost"

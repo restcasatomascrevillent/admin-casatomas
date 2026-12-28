@@ -175,7 +175,9 @@ export async function leerMisPeticiones(userId: string): Promise<Peticion[]> {
 
 /** Todas (super admin; la RLS no deja a nadie más). */
 export async function leerTickets(): Promise<Peticion[]> {
-  const { data, error } = await sb.from("peticiones").select("*").order("created_at", { ascending: false }).limit(500);
+  // 28/12/2026 (dueño): los tickets automáticos de documentos («Lectura fallida», «Revisar factura…», origen no nulo)
+  // ya no se crean (20270107100000) y los que había no se enseñan: aquí solo lo que envían las personas.
+  const { data, error } = await sb.from("peticiones").select("*").is("origen", null).order("created_at", { ascending: false }).limit(500);
   if (error) throw error;
   return (data ?? []) as Peticion[];
 }
