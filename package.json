@@ -108,6 +108,7 @@
     "test:tareas-programadas:db": "node scripts/test-tareas-programadas.mjs",
     "test:tareas-programadas-dias:db": "node scripts/test-tareas-programadas-dias.mjs",
     "test:lectura-nocturna:db": "node scripts/test-lectura-nocturna.mjs",
+    "test:avisos-subidas-exactas:db": "node scripts/test-avisos-subidas-exactas.mjs",
     "test:mensajes-reserva:db": "node scripts/test-mensajes-reserva.mjs"
   },
   "dependencies": {
