@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import Stripe from "npm:stripe@23.0.0";
+import { recuperarComisionesPendientes } from "./comisiones.ts";
 
 /**
  * Estado de la cuenta de Stripe para la pestaña "Stripe" de Cheques: si
@@ -43,7 +44,33 @@ Deno.serve(async (req) => {
   try {
     const stripe = new Stripe(STRIPE_SECRET_KEY, { apiVersion: "2026-09-30.endive", httpClient: Stripe.createFetchHttpClient() });
     const cuenta = await stripe.accounts.retrieve();
+
+    // Comisiones reales que el webhook no llegó a guardar (ver comisiones.ts).
+    // Con la clave de servicio: `cheques_regalo` no se edita desde el navegador.
+    const admin = createClient(supabaseUrl, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { global: { headers: { "x-audit-source": "stripe-estado-cuenta" } } });
+    const comisionesRecuperadas = await recuperarComisionesPendientes({
+      listarPendientes: async (limite) => {
+        const { data, error } = await admin.from("cheques_regalo").select("id, stripe_payment_intent_id")
+          .eq("estado", "pagado").is("stripe_fee_eur", null).not("stripe_payment_intent_id", "is", null)
+          .order("created_at", { ascending: false }).limit(limite);
+        if (error) throw error;
+        return (data ?? []) as { id: string; stripe_payment_intent_id: string }[];
+      },
+      leerComisionCentimos: async (paymentIntentId) => {
+        const intent = await stripe.paymentIntents.retrieve(paymentIntentId, { expand: ["latest_charge.balance_transaction"] });
+        const cobro = typeof intent.latest_charge === "object" ? intent.latest_charge : null;
+        const liquidacion = cobro && typeof cobro.balance_transaction === "object" ? cobro.balance_transaction : null;
+        return liquidacion && typeof liquidacion.fee === "number" ? liquidacion.fee : null;
+      },
+      guardar: async (chequeId, comisionEur) => {
+        // `is null` otra vez: si el webhook la guardó entretanto, no se pisa.
+        const { error } = await admin.from("cheques_regalo").update({ stripe_fee_eur: comisionEur }).eq("id", chequeId).is("stripe_fee_eur", null);
+        if (error) throw error;
+      },
+    });
+
     return json({
+      comisiones_recuperadas: comisionesRecuperadas,
       configurado: true,
       // sk_live_/rk_live_ = producción; sk_test_/rk_test_ = pruebas. Solo se
       // mira el prefijo, la clave en sí nunca sale de esta función.
