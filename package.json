@@ -107,7 +107,8 @@
     "test:chat-ia-revision:db": "node scripts/test-chat-ia-revision.mjs",
     "test:tareas-programadas:db": "node scripts/test-tareas-programadas.mjs",
     "test:tareas-programadas-dias:db": "node scripts/test-tareas-programadas-dias.mjs",
-    "test:mensajes-reserva:db": "node scripts/test-mensajes-reserva.mjs"
+    "test:mensajes-reserva:db": "node scripts/test-mensajes-reserva.mjs",
+    "test:avisos-subidas-exactas:db": "node scripts/test-avisos-subidas-exactas.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "6.3.1",
