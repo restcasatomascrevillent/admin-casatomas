@@ -332,6 +332,12 @@ export async function leerTrabajo(id: string): Promise<EstadoTrabajo | null> {
   return (data as unknown as EstadoTrabajo | null) ?? null;
 }
 
+/**
+ * Lectura nocturna (28/12/2026): el documento está subido y espera a la tanda
+ * de las 03:00. Para el navegador ya no hay nada más que hacer con él.
+ */
+export const ESTADO_PROGRAMADO = "programado";
+
 export function esTerminal(estado: string | undefined | null): boolean {
   return !!estado && (ESTADOS_TERMINALES as readonly string[]).includes(estado);
 }
@@ -518,7 +524,8 @@ export async function esperarTrabajo(
     try {
       ultimo = await leerTrabajo(id);
       onCambio?.(ultimo, { lento });
-      if (ultimo && esTerminal(ultimo.estado)) return ultimo;
+      // «programado»: se leerá de madrugada; no se sigue mirando.
+      if (ultimo && (esTerminal(ultimo.estado) || ultimo.estado === ESTADO_PROGRAMADO)) return ultimo;
     } catch {
       // Un fallo de red puntual no corta la espera.
     }

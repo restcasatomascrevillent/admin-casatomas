@@ -351,6 +351,33 @@ describe("una página en segundo plano (trabajo de una pieza)", () => {
   });
 });
 
+describe("lectura nocturna (28/12/2026): lo subido espera a las 03:00", () => {
+  it("un trabajo «programado» termina para el navegador como «programada»: ni fallo ni documento guardado", async () => {
+    const alTerminar = vi.fn();
+    const alAcabarTanda = vi.fn();
+    const cola = crearColaSubida(deps({
+      iniciarUnico: async () => ({ trabajoId: "n1", numPiezas: 1 }),
+      esperar: async () => trabajo("programado", { id: "n1", num_paginas: 1, resultado: null, factura_id: null }),
+      alTerminar,
+      alAcabarTanda,
+    }));
+    cola.añadirArchivos([pdf("a.pdf"), pdf("b.pdf")]);
+    cola.enviar();
+    await vuelta();
+    await vuelta();
+    const [a, b] = cola.getEstado().elementos;
+    expect(a).toMatchObject({ fase: "terminado", trabajoId: "n1", resultado: { success: true, programada: true } });
+    expect(a.resultado?.facturaId).toBeUndefined();
+    expect(clasificarResultado(a.resultado)).toBe("programada");
+    expect(clasificarResultado(b.resultado)).toBe("programada");
+    expect(cuentaActivos(cola.getEstado())).toBe(0);
+    expect(hayEnNavegador(cola.getEstado())).toBe(false);
+    expect(puedeReintentar(a)).toBe(false);
+    expect(alTerminar).toHaveBeenCalledTimes(2);
+    expect(alAcabarTanda).toHaveBeenCalledWith(expect.objectContaining({ total: 2, porClase: expect.objectContaining({ programada: 2, guardada: 0, fallida: 0 }) }));
+  });
+});
+
 describe("marcarSustituida y limpiar", () => {
   it("la fila del duplicado pasa a «sustituida» y «Limpiar terminados» la quita", async () => {
     const cola = crearColaSubida(deps({
@@ -372,8 +399,11 @@ describe("textos", () => {
     expect(textoIndicador(0, 0)).toBe("");
     expect(textoResumenTanda({
       tanda: 1, total: 5,
-      porClase: { guardada: 2, sustituida: 0, avisos: 1, sin_original: 0, pendiente: 1, duplicada: 0, en_servidor: 0, fallida: 1 },
+      porClase: { guardada: 2, sustituida: 0, programada: 0, avisos: 1, sin_original: 0, pendiente: 1, duplicada: 0, en_servidor: 0, fallida: 1 },
     })).toBe("2 guardadas · 1 con avisos · 1 por decidir (ya existían) · 1 fallida");
+    const soloProgramadas = { guardada: 0, sustituida: 0, avisos: 0, sin_original: 0, pendiente: 0, duplicada: 0, en_servidor: 0, fallida: 0 };
+    expect(textoResumenTanda({ tanda: 1, total: 19, porClase: { ...soloProgramadas, programada: 19 } })).toBe("19 se leerán esta madrugada (03:00)");
+    expect(textoResumenTanda({ tanda: 1, total: 1, porClase: { ...soloProgramadas, programada: 1 } })).toBe("1 se leerá esta madrugada (03:00)");
     expect(debeAvisarEnCampana("/facturas", "?tab=cargar", false)).toBe(false);
     expect(debeAvisarEnCampana("/facturas", "?tab=cargar", true)).toBe(true);
     expect(debeAvisarEnCampana("/reservas", "", false)).toBe(true);
