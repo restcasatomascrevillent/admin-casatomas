@@ -258,6 +258,12 @@ describe("tarjeta · tocarla abre el menú de acciones (como el «⋮»)", () =>
 
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     expect(h.escrituras).toEqual([]);
+    // Al soltar un arrastre, dnd-kit deja en `document` un `click` en captura que corta la propagación y lo
+    // retira 50 ms después. El `document` es el mismo para todo el fichero: sin esta espera, si la prueba
+    // siguiente llega a su clic antes de esos 50 ms, la tarjeta no lo recibe y el menú no se abre.
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 80));
+    });
   });
 
   it("un movimiento menor de 6 px NO es arrastre: es un clic y abre el menú", async () => {
