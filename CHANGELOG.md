@@ -2,6 +2,20 @@
 
 Publicaciones en producción de admin-casatomas. Cada entrada la escribe `scripts/release.mjs` al preparar la release y recoge solo los cambios incluidos en ella. La numeración 1.x empieza en 1.0.0; las versiones 0.N anteriores están en las Releases de GitHub.
 
+## [1.70.0] - 2026-12-28
+
+Objetivo: Lectura de facturas de madrugada y avisos de facturas más exactos
+
+### Añadido
+- Facturas: lectura de facturas de madrugada (03:00), con reintentos y revisión de Claude ([078c12d](https://github.com/restcasatomascrevillent/admin-casatomas/commit/078c12d37abbd64a475c51a20adf16a39bba203e))
+- Facturas: sin avisos de albaranes sin factura ([3167c12](https://github.com/restcasatomascrevillent/admin-casatomas/commit/3167c12d0821c9dae17dc25508f96fe660a277ef))
+
+### Cambiado
+- Auditoria: en Control solo salen las tareas programadas de Tickets ([#439](https://github.com/restcasatomascrevillent/admin-casatomas/pull/439))
+- Avisos: subidas de precio exactas y siempre visibles en el panel ([bea6fdb](https://github.com/restcasatomascrevillent/admin-casatomas/commit/bea6fdbf6c5f56ce75299dc68bdffb756a0bdffb))
+- Facturas: «documentos con avisos sin revisar» solo cuenta lo que pide revisión ([cb3dd50](https://github.com/restcasatomascrevillent/admin-casatomas/commit/cb3dd506b47824860f315d566f267492190a99c0))
+- Facturas: el aviso de documentos por revisar tampoco cuenta suministros ni albaranes sin total ([20e0725](https://github.com/restcasatomascrevillent/admin-casatomas/commit/20e072567b0746b6a77e9cc22a37a76aeea46120))
+
 ## [1.68.0] - 2026-12-21
 
 Objetivo: Tareas programadas en el Control de Auditoría
