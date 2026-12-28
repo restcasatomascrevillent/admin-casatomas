@@ -66,7 +66,10 @@ async function nuevaBase({ semanal = true, previa = true } = {}) {
   await db.exec(`
     create table public.facturas (
       id bigint primary key, tipo text default 'factura', fecha date default current_date, verificada boolean default false,
-      created_at timestamp default now() - interval '10 days', import_clave text, facturado_en_id bigint, alertas_validacion jsonb);
+      created_at timestamp default now() - interval '10 days', import_clave text, facturado_en_id bigint, alertas_validacion jsonb,
+      total numeric default 100, proveedor_id bigint);
+    create table public.proveedores (id bigint primary key, nombre text, cif_normalizado text);
+    insert into public.proveedores values (10, 'Orange', 'A82009812'), (11, 'Pescados', 'B00000000');
     ${CANDIDATAS}
     ${semanal ? SEMANAL : ""}
   `);
@@ -83,6 +86,13 @@ async function nuevaBase({ semanal = true, previa = true } = {}) {
       (7, 'factura', null, ${a("cif_corregido_ficha", "extraccion_historica")}), -- informativos: NO
       (8, 'factura', null, ${a("pagina_suelta")}),                        -- falta una página: cuenta
       (9, 'factura', null, ${a("fecha_ausente")});                        -- sin fecha: cuenta`);
+  await db.exec(`
+    insert into public.facturas (id, tipo, total, proveedor_id, alertas_validacion) values
+      (10, 'albaran', null, 11,   ${a("total_ausente", "total_no_deducible")}),  -- albarán sin total: NO
+      (11, 'factura', 322,  10,   ${a("descuadre_cabecera")}),                   -- suministro con total: NO
+      (12, 'factura', null, 10,   ${a("total_ausente")}),                        -- suministro SIN total: cuenta
+      (13, 'factura', null, 11,   ${a("total_ausente")}),                        -- factura sin total: cuenta
+      (14, 'factura', 50,   11,   ${a("descuadre_cabecera")});                   -- proveedor normal: cuenta`);
   return db;
 }
 const resumen = async (db) => (await db.query(`select cuantos from public.facturas_alertas_candidatas(current_date)`)).rows[0].cuantos;
@@ -94,33 +104,36 @@ const hayFuncion = async (db, nombre) => (await db.query(`select 1 from pg_proc 
 // ─── 1. Antes, después, repetida y rollback ─────────────────────────────────
 {
   const db = await nuevaBase();
-  igual(await resumen(db), 9, "antes: cuentan los 9");
-  igual(await verificar(db), 9009, "antes: tras_verificar");
-  igual(await semanal(db), 8, "antes: el semanal ya quitaba el albarán facturado");
+  igual(await resumen(db), 14, "antes: cuentan los 14");
+  igual(await verificar(db), 14014, "antes: tras_verificar");
+  igual(await semanal(db), 13, "antes: el semanal ya quitaba el albarán facturado");
   await db.exec(MIGRACION);
-  igual(await resumen(db), 5, "después: 1, 4, 6, 8 y 9");
-  igual(await verificar(db), 5005, "después: tras_verificar, cuenta y lista");
-  igual(await semanal(db), 5, "después: el semanal, lo mismo");
+  igual(await resumen(db), 8, "después: 1, 4, 6, 8, 9, 12, 13 y 14");
+  igual(await verificar(db), 8008, "después: tras_verificar, cuenta y lista");
+  igual(await semanal(db), 8, "después: el semanal, lo mismo");
   await db.exec(MIGRACION);
   for (const f of ["public.facturas_alertas_candidatas(date)", "public.avisos_telegram_datos_semanal(date)"]) {
     igual((await definicion(db, f)).split("facturas_aviso_pide_revision").length - 1, 1, `${f}: aplicada dos veces, una sola condición`);
   }
   igual((await definicion(db, "public.facturas_alertas_tras_verificar(bigint[])")).split("facturas_aviso_pide_revision").length - 1, 2, "tras_verificar: cuenta y lista");
-  igual(await resumen(db), 5, "sigue igual");
-  const r = (await db.query(`select public.facturas_aviso_pide_revision('factura', null, null) nulo,
-                                    public.facturas_aviso_pide_revision('factura', null, '[]') vacio,
-                                    public.facturas_aviso_pide_revision('factura', null, '{}') objeto,
-                                    public.facturas_aviso_pide_revision('factura', null, '[{}]') sin_codigo,
-                                    public.facturas_aviso_pide_revision('factura', 3, '[{"codigo":"sin_lineas"}]') factura_con_enlace`)).rows[0];
-  igual(r, { nulo: false, vacio: false, objeto: false, sin_codigo: true, factura_con_enlace: true }, "regla: casos límite");
+  igual(await resumen(db), 8, "sigue igual");
+  const r = (await db.query(`select public.facturas_aviso_pide_revision('factura', null, null, 1, null) nulo,
+                                    public.facturas_aviso_pide_revision('factura', null, '[]', 1, null) vacio,
+                                    public.facturas_aviso_pide_revision('factura', null, '{}', 1, null) objeto,
+                                    public.facturas_aviso_pide_revision('factura', null, '[{}]', 1, null) sin_codigo,
+                                    public.facturas_aviso_pide_revision('factura', 3, '[{"codigo":"sin_lineas"}]', 1, 11) factura_con_enlace,
+                                    public.facturas_aviso_pide_revision('albaran', null, '[{"codigo":"sin_lineas"}]', 0, 10) albaran_suministro`)).rows[0];
+  igual(r, { nulo: false, vacio: false, objeto: false, sin_codigo: true, factura_con_enlace: true, albaran_suministro: true }, "regla: casos límite");
+  igual((await db.query(`select count(*)::int n from public.proveedores where es_suministro`)).rows[0].n, 1, "marca los suministros por CIF");
   await db.exec(ROLLBACK);
-  igual(await resumen(db), 9, "rollback: vuelve a contar todo");
-  igual(await semanal(db), 8, "rollback: el semanal también");
+  igual(await resumen(db), 14, "rollback: vuelve a contar todo");
+  igual(await semanal(db), 13, "rollback: el semanal también");
   ok((await definicion(db, "public.facturas_alertas_candidatas(date)")).includes("facturas_aviso_accionable"), "rollback: deja la regla de los 90 días");
   igual(await hayFuncion(db, "facturas_aviso_pide_revision"), 0, "rollback: sin la función");
+  igual((await db.query(`select count(*)::int n from information_schema.columns where table_name = 'proveedores' and column_name = 'es_suministro'`)).rows[0].n, 0, "rollback: sin la columna");
   await db.exec(ROLLBACK);
   await db.exec(MIGRACION);
-  igual(await resumen(db), 5, "otra vez aplicada");
+  igual(await resumen(db), 8, "otra vez aplicada");
   await db.close();
 }
 
@@ -128,7 +141,7 @@ const hayFuncion = async (db, nombre) => (await db.query(`select 1 from pg_proc 
 {
   const db = await nuevaBase({ semanal: false });
   await db.exec(MIGRACION);
-  igual(await resumen(db), 5, "sin semanal: el resumen cambia igual");
+  igual(await resumen(db), 8, "sin semanal: el resumen cambia igual");
   igual(await hayFuncion(db, "avisos_telegram_datos_semanal"), 0, "no inventa la función semanal");
   await db.close();
 }
@@ -139,7 +152,7 @@ const hayFuncion = async (db, nombre) => (await db.query(`select 1 from pg_proc 
   await assert.rejects(db.exec(MIGRACION), /no tiene el texto esperado/, "falla con un mensaje claro");
   comprobaciones++;
   await db.exec("rollback");
-  igual(await resumen(db), 9, "no ha tocado nada");
+  igual(await resumen(db), 14, "no ha tocado nada");
   igual(await hayFuncion(db, "facturas_aviso_pide_revision"), 0, "ni ha dejado la función");
   await db.close();
 }
