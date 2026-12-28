@@ -135,7 +135,25 @@ async function comprobarEnStorage(supabase: Supa, p: PeticionInicio, userId: str
   return null;
 }
 
-/** Modo `iniciar`: crea el trabajo (idempotente) y despacha la pieza 1. */
+/**
+ * ¿Lo que se sube ahora espera a la lectura de las 03:00? (28/12/2026,
+ * migración 20270107100000). Lo dice ocr_lectura_modo(); si la función no
+ * existe todavía o falla, se lee al momento, como siempre.
+ */
+export async function lecturaNocturna(supabase: Supa): Promise<boolean> {
+  try {
+    const { data, error } = await supabase.rpc("ocr_lectura_modo");
+    return !error && data === "nocturna";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Modo `iniciar`: crea el trabajo (idempotente). Con la lectura nocturna queda
+ * «programado» y no se despacha nada (lo lee la tanda de las 03:00, de uno en
+ * uno); si no, despacha la pieza 1 como siempre.
+ */
 export async function iniciarTrabajo(
   supabase: Supa,
   userId: string,
@@ -152,7 +170,10 @@ export async function iniciarTrabajo(
 
   // Pieza única: la pieza ES el original (para «Sustituir la existente»).
   const original = p.original ?? (p.piezas.length === 1 ? { path: p.piezas[0].path, mime: p.piezas[0].mime } : null);
+  const nocturna = await lecturaNocturna(supabase);
   const { error: e1 } = await supabase.from("ocr_trabajos").insert({
+    // «programado» desde el INSERT: la cola normal nunca llega a verlo como pendiente.
+    ...(nocturna ? { estado: "programado" } : {}),
     id: p.trabajo_id,
     creado_por: userId,
     num_paginas: p.piezas.length,
@@ -179,6 +200,7 @@ export async function iniciarTrabajo(
     await supabase.from("ocr_trabajos").delete().eq("id", p.trabajo_id);
     return { success: false, error: `No se pudieron registrar las páginas: ${e2.message}` };
   }
+  if (nocturna) return { success: true, trabajo_id: p.trabajo_id, estado: "programado", num_paginas: p.piezas.length };
   const { data: n, error: e3 } = await supabase.rpc("ocr_despachar", { p_trabajo_id: p.trabajo_id });
   if (e3) console.error("[iniciar] ocr_despachar:", e3.message);
   if (!e3 && n === 0) {

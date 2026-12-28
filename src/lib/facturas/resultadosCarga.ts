@@ -15,6 +15,7 @@ import {
   type ElementoCola,
   normalizarTipo,
   type ResultadoProcesamiento,
+  TEXTO_CUANDO_NOCTURNA,
   type TipoDocumento,
 } from "./colaSubida";
 
@@ -47,7 +48,7 @@ export function nivelFila(e: ElementoCola): NivelFila {
     case "pendiente":
       return "duplicado";
     default:
-      return "ok"; // guardada, sustituida
+      return "ok"; // guardada, sustituida, programada
   }
 }
 
@@ -94,6 +95,7 @@ export function lineaEstado(e: ElementoCola): LineaEstado {
     return { nivel, texto: piezas > 1 ? `${base} · Documento largo: se lee en ${piezas} trozos en el servidor.` : base };
   }
   if (nivel === "fallido") return { nivel, texto: r?.error || "No se pudo leer el documento." };
+  if (r?.programada) return { nivel, texto: `Subido. Se leerá ${TEXTO_CUANDO_NOCTURNA}; mañana lo tendrás en Compras.` };
   if (r && !r.success && (r.sigueEnServidor || r.parado)) return { nivel, texto: r.error || "Sigue en el servidor." };
   if (nivel === "duplicado") {
     return {

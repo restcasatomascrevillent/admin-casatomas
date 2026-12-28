@@ -1,6 +1,6 @@
-// Super Admin › Tickets › Tareas programadas: las 4 tareas con su estado en palabras, la del control de fotos sin
+// Super Admin › Tickets › Tareas programadas: las 5 tareas con su estado en palabras, la del control de fotos sin
 // activar, y la subpestaña se abre con ?tab=tareas.
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import type { ReactNode } from "react";
@@ -61,6 +61,25 @@ describe("resumirTarea", () => {
     const e: EstadoTareas = { ...ESTADO, tareas: { ...ESTADO.tareas, "logs-drive-semanal": { existe: false } } };
     expect(resumirTarea(tarea("logs-drive"), e).etiqueta).toBe("No instalada");
   });
+  it("lectura de facturas: lo que espera a las 3:00 y cómo fue la última tanda", () => {
+    const cron = { existe: true, activa: true, horario: "0 1,2 * * *", ejecuciones_7d: 14, fallos_7d: 0 };
+    const tanda = { dia: "2026-12-29", total: 19, leidas: 17, duplicadas: 2, fallidas: 0, canceladas: 0, en_cola: 0, reintentos: 0, revisadas_ia: 0, ultimo_fin: null };
+    const con = (lectura: EstadoTareas["lectura_facturas"]): EstadoTareas =>
+      ({ ...ESTADO, tareas: { ...ESTADO.tareas, "facturas-lectura-nocturna": cron }, lectura_facturas: lectura });
+    let r = resumirTarea(tarea("lectura-facturas"), con({ nocturna: true, esperando: 3, tanda }));
+    expect(r).toMatchObject({ semaforo: "ok", etiqueta: "Activa" });
+    expect(r.detalle).toBe("3 documentos esperan a las 3:00. Tanda del 29 dic: 19 documentos (17 leídos, 2 ya existían).");
+    r = resumirTarea(tarea("lectura-facturas"), con({ nocturna: true, esperando: 0, tanda: { ...tanda, leidas: 16, duplicadas: 0, fallidas: 1, en_cola: 2, reintentos: 5, revisadas_ia: 1 } }));
+    expect(r.semaforo).toBe("error");
+    expect(r.detalle).toBe("No hay documentos esperando. Tanda del 29 dic: 19 documentos (16 leídos, 1 sin poder leerse, 2 todavía en cola). 5 reintentos y 1 revisado por Claude.");
+    r = resumirTarea(tarea("lectura-facturas"), con({ nocturna: true, esperando: 1, tanda: { ...tanda, reintentos: 1 } }));
+    expect(r.semaforo).toBe("aviso");
+    expect(r.detalle).toMatch(/^1 documento espera a las 3:00\. .* 1 reintento\.$/);
+    r = resumirTarea(tarea("lectura-facturas"), con({ nocturna: false, esperando: 0, tanda: null }));
+    expect(r).toMatchObject({ semaforo: "aviso", detalle: "Desactivada: ahora mismo los documentos se leen al subirlos. No hay documentos esperando." });
+    // Sin la migración de la lectura nocturna: la tarea no está en pg_cron.
+    expect(resumirTarea(tarea("lectura-facturas"), ESTADO).etiqueta).toBe("Sin datos");
+  });
   it("control de fotos de la carta y vinos: sin activar, no hace nada", () => {
     expect(resumirTarea(tarea("fotos-carta-vinos"), ESTADO)).toMatchObject({ semaforo: "inactiva", etiqueta: "Sin activar" });
   });
@@ -86,6 +105,42 @@ describe("SuperAdminTickets › Tareas programadas", () => {
     expect(screen.getByTestId("tarea-logs-drive")).toHaveTextContent("Subida de logs y auditoría a Drive");
     expect(screen.getByTestId("tarea-logs-diarios")).toHaveTextContent("Revisión diaria de logs");
     expect(screen.getByTestId("tarea-fotos-carta-vinos")).toHaveTextContent("Sin activar");
+  });
+
+  it("lectura de facturas: con documentos esperando, «Leer ahora» lanza la tanda", async () => {
+    h.rpc.mockImplementation(async (nombre: string) =>
+      nombre === "ocr_nocturna_leer_ahora"
+        ? { data: { ok: true, documentos: 2 }, error: null }
+        : {
+          data: {
+            ...ESTADO,
+            tareas: { ...ESTADO.tareas, "facturas-lectura-nocturna": { existe: true, activa: true, horario: "0 1,2 * * *" } },
+            lectura_facturas: { nocturna: true, esperando: 2, tanda: null },
+          },
+          error: null,
+        });
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={["/super-admin/tickets?tab=tareas"]}><SuperAdminTickets /></MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const tarjeta = await screen.findByTestId("tarea-lectura-facturas");
+    expect(tarjeta).toHaveTextContent("Cada madrugada a las 3:00");
+    expect(await within(tarjeta).findByText(/2 documentos esperan a las 3:00/)).toBeInTheDocument();
+    fireEvent.click(within(tarjeta).getByRole("button", { name: /Leer ahora/ }));
+    await waitFor(() => expect(h.rpc).toHaveBeenCalledWith("ocr_nocturna_leer_ahora"));
+  });
+
+  it("sin documentos esperando no se ofrece «Leer ahora»", async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={["/super-admin/tickets?tab=tareas"]}><SuperAdminTickets /></MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const tarjeta = await screen.findByTestId("tarea-lectura-facturas");
+    expect(within(tarjeta).queryByRole("button", { name: /Leer ahora/ })).not.toBeInTheDocument();
   });
 
   it("sin la migración avisa de que falta", async () => {

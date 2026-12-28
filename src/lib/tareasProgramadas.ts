@@ -7,7 +7,7 @@
  */
 import { supabase } from "@/integrations/supabase/client";
 
-export type ClaveTarea = "revision-ia" | "logs-drive" | "logs-diarios" | "fotos-carta-vinos";
+export type ClaveTarea = "lectura-facturas" | "revision-ia" | "logs-drive" | "logs-diarios" | "fotos-carta-vinos";
 
 export interface TareaCatalogo {
   clave: ClaveTarea;
@@ -21,6 +21,15 @@ export interface TareaCatalogo {
 }
 
 export const TAREAS: TareaCatalogo[] = [
+  {
+    clave: "lectura-facturas",
+    nombre: "Lectura de facturas y albaranes",
+    queHace:
+      "Lee, de uno en uno, los documentos subidos durante el día. Si uno falla lo reintenta 3 veces y, si sigue fallando, Claude revisa el motivo y decide si merece otro intento.",
+    cuando: "Cada madrugada a las 3:00",
+    job: "facturas-lectura-nocturna",
+    enlace: { texto: "Ver en Facturas › Cargar", ruta: "/facturas?tab=cargar" },
+  },
   {
     clave: "revision-ia",
     nombre: "Revisión retrospectiva de la IA",
@@ -86,6 +95,23 @@ export interface EstadoTareas {
     terminado_en: string | null;
     error: string | null;
   } | null;
+  /** Lectura nocturna de facturas (20270107100000). Sin esa migración no viene. */
+  lectura_facturas?: {
+    nocturna: boolean;
+    esperando: number;
+    tanda: {
+      dia: string;
+      total: number;
+      leidas: number;
+      duplicadas: number;
+      fallidas: number;
+      canceladas: number;
+      en_cola: number;
+      reintentos: number;
+      revisadas_ia: number;
+      ultimo_fin: string | null;
+    } | null;
+  } | null;
   logs_diarios: {
     ultimo_ok?: string | null;
     ultimo_fin?: string | null;
@@ -102,6 +128,16 @@ export async function leerEstadoTareas(): Promise<EstadoTareas> {
   if (error) throw new Error(error.message);
   return data as EstadoTareas;
 }
+
+/** Lanza ya la lectura de lo que espera a las 03:00 (solo super admin). Devuelve cuántos documentos entran. */
+export async function leerFacturasAhora(): Promise<number> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data, error } = await (supabase as any).rpc("ocr_nocturna_leer_ahora");
+  if (error) throw new Error(error.message);
+  return Number((data as { documentos?: unknown } | null)?.documentos ?? 0);
+}
+
+const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 
 /** La migración aún no se ha aplicado (la función no existe). */
 export function esSinMigracionTareas(error: unknown): boolean {
@@ -152,6 +188,28 @@ export function resumirTarea(t: TareaCatalogo, e: EstadoTareas | undefined): Res
       detalle += ` Último error: ${r.error}`;
       if (semaforo === "ok") semaforo = "aviso";
     }
+  }
+  if (t.clave === "lectura-facturas" && e.lectura_facturas) {
+    const l = e.lectura_facturas;
+    const partes: string[] = [];
+    if (!l.nocturna) partes.push("Desactivada: ahora mismo los documentos se leen al subirlos.");
+    partes.push(l.esperando > 0 ? `${plural(l.esperando, "documento espera", "documentos esperan")} a las 3:00.` : "No hay documentos esperando.");
+    const d = l.tanda;
+    if (d) {
+      const hechos = [plural(d.leidas, "leído", "leídos")];
+      if (d.duplicadas > 0) hechos.push(plural(d.duplicadas, "ya existía", "ya existían"));
+      if (d.fallidas > 0) hechos.push(plural(d.fallidas, "sin poder leerse", "sin poder leerse"));
+      if (d.en_cola > 0) hechos.push(`${d.en_cola} todavía en cola`);
+      let frase = `Tanda del ${fechaDia(d.dia)}: ${plural(d.total, "documento", "documentos")} (${hechos.join(", ")}).`;
+      if (d.reintentos > 0) frase += ` ${plural(d.reintentos, "reintento", "reintentos")}`;
+      if (d.revisadas_ia > 0) frase += `${d.reintentos > 0 ? " y " : " "}${plural(d.revisadas_ia, "revisado", "revisados")} por Claude`;
+      if (d.reintentos > 0 || d.revisadas_ia > 0) frase += ".";
+      partes.push(frase);
+      if (d.fallidas > 0) semaforo = "error";
+      else if (semaforo === "ok" && d.reintentos > 0) semaforo = "aviso";
+    }
+    detalle = partes.join(" ");
+    if (!l.nocturna && semaforo === "ok") semaforo = "aviso";
   }
   if (t.clave === "logs-diarios" && e.logs_diarios) {
     const l = e.logs_diarios;
