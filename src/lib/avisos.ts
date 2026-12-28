@@ -165,7 +165,8 @@ export const SECCIONES_AVISOS: Record<SeccionAvisos, { titulo: string; tipos: { 
       { tipo: "facturas_subida", etiqueta: "Subidas de facturas" },
       { tipo: "subida_precio", etiqueta: "Subidas de precio" },
       { tipo: "original_sin_drive", etiqueta: "Originales sin Drive" },
-      ...TIPOS_ALERTA_FACTURAS,
+      // Los de albaranes sin factura ya no se generan (20270107150000): sin filtro propio.
+      ...TIPOS_ALERTA_FACTURAS.filter((t) => t.tipo !== "facturas_albaran_sin_factura"),
       { tipo: TIPO_MARGEN_BAJO, etiqueta: "Margen bajo" },
     ],
   },
