@@ -72,6 +72,11 @@ export function textoEstado(estado: string): { texto: string; tono: "ok" | "avis
       return { texto: "No se pudo leer", tono: "error" };
     case "cancelado":
       return { texto: "Cancelado", tono: "neutro" };
+    // Lectura nocturna (28/12/2026): subido, lo lee la tanda de las 03:00.
+    case "programado":
+      return { texto: "Se leerá de madrugada (03:00)", tono: "neutro" };
+    case "revisando":
+      return { texto: "Falló: Claude lo está revisando", tono: "aviso" };
     default:
       return { texto: "Se está leyendo", tono: "neutro" };
   }

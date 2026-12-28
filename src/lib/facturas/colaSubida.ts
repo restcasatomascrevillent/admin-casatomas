@@ -57,6 +57,7 @@ import {
   planificarGrupo,
   reintentarTrabajo,
   type RespuestaRpcTrabajo,
+  ESTADO_PROGRAMADO,
   SigueEnServidor,
   SinDocumentosLargos,
   type Sustituible,
@@ -84,6 +85,8 @@ export interface ResultadoProcesamiento {
    * subirá a Drive sola; `perdido` = no hay original.
    */
   archivoEstado?: EstadoArchivo;
+  /** Subido y en espera: se leerá en la tanda de madrugada (03:00). Aún no hay documento guardado. */
+  programada?: boolean;
   /** Se dejó de mirar un trabajo que seguía en el servidor: NO es un fallo. */
   sigueEnServidor?: boolean;
   /** Trabajo adoptado que lleva parado en el servidor (pasó su límite). */
@@ -189,6 +192,7 @@ export type ClaseResultado =
   | "duplicada"
   | "pendiente"
   | "sustituida"
+  | "programada"
   | "en_servidor"
   | "fallida";
 
@@ -218,6 +222,7 @@ export function alertasRelevantes(r: ResultadoProcesamiento | undefined): Alerta
 export function clasificarResultado(r: ResultadoProcesamiento | undefined): ClaseResultado {
   if (r && !r.success && (r.sigueEnServidor || r.parado)) return "en_servidor";
   if (!r || !r.success) return "fallida";
+  if (r.programada) return "programada";
   if (r.sustituida || r.paginaAnadida) return "sustituida";
   if (r.duplicado) return r.sustituible || r.anadible ? "pendiente" : "duplicada";
   if (r.archivoGuardado === false) return "sin_original";
@@ -411,7 +416,7 @@ export function crearColaSubida(deps: DepsCola) {
     tandaAvisada = estado.tanda;
     if (deLaTanda.length === 0) return;
     const porClase: Record<ClaseResultado, number> = {
-      guardada: 0, avisos: 0, sin_original: 0, duplicada: 0, pendiente: 0, sustituida: 0, en_servidor: 0, fallida: 0,
+      guardada: 0, avisos: 0, sin_original: 0, duplicada: 0, pendiente: 0, sustituida: 0, programada: 0, en_servidor: 0, fallida: 0,
     };
     deLaTanda.forEach((e) => { porClase[clasificarResultado(e.resultado)] += 1; });
     deps.alAcabarTanda?.({ tanda: estado.tanda, total: deLaTanda.length, porClase });
@@ -461,6 +466,8 @@ export function crearColaSubida(deps: DepsCola) {
     if (fin.estado === "fallido" || fin.estado === "cancelado") {
       return { nombre, success: false, error: textoErrorSubida(fin.error), piezas: n };
     }
+    // Lectura nocturna: queda subido y lo lee la tanda de las 03:00.
+    if (fin.estado === ESTADO_PROGRAMADO) return { nombre, success: true, programada: true, piezas: n };
     return aResultado(nombre, fin.resultado, n, fin.factura_id);
   };
 
@@ -939,12 +946,16 @@ export function textoIndicador(activos: number, porDecidir: number): string {
   return partes.join(" · ");
 }
 
+/** Cuándo se lee lo que queda «programado» (lectura nocturna, 28/12/2026). */
+export const TEXTO_CUANDO_NOCTURNA = "esta madrugada (03:00)";
+
 /** Resumen de una tanda para la campana: «3 guardadas · 1 con avisos · 1 por decidir». */
 export function textoResumenTanda(r: ResumenTanda): string {
   const c = r.porClase;
   const partes: string[] = [];
   const guardadas = c.guardada + c.sustituida;
   if (guardadas > 0) partes.push(`${guardadas} guardada${guardadas === 1 ? "" : "s"}`);
+  if (c.programada > 0) partes.push(c.programada === 1 ? `1 se leerá ${TEXTO_CUANDO_NOCTURNA}` : `${c.programada} se leerán ${TEXTO_CUANDO_NOCTURNA}`);
   if (c.avisos > 0) partes.push(`${c.avisos} con avisos`);
   if (c.sin_original > 0) partes.push(`${c.sin_original} sin original archivado`);
   if (c.pendiente > 0) partes.push(`${c.pendiente} por decidir (ya existían)`);

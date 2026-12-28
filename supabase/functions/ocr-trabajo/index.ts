@@ -10,6 +10,11 @@ import { cargarIndicaciones, conIndicaciones } from "../procesar-factura/indicac
 import { crearRegistroUso } from "../procesar-factura/registroUso.ts";
 import { procesarConsolidacion, procesarPagina } from "../procesar-factura/trabajos.ts";
 import { clienteConAuditoria, conAuditoriaDePeticion } from "../_shared/audit-client.ts";
+import { bloqueImagen, bloquePdf, bloqueTexto, generarJson } from "../_shared/ia/cliente.ts";
+import { envDeDeno, variableProveedor } from "../_shared/ia/config.ts";
+import { encodeBase64 } from "../procesar-factura/base64.ts";
+import { STORAGE_BUCKET } from "../procesar-factura/archivo.ts";
+import { ESQUEMA_REVISION, revisarTrabajoFallido } from "../procesar-factura/revisionFallo.ts";
 const createClient = clienteConAuditoria(createClientBase, "ocr-trabajo");
 
 // ============================================================================
@@ -27,6 +32,11 @@ const createClient = clienteConAuditoria(createClientBase, "ocr-trabajo");
 //
 //   POST { modo: "pagina", pagina_id }       → 202 {aceptada:true} | 200 {aceptada:false, motivo}
 //   POST { modo: "consolidar", trabajo_id }  → 202 {aceptada:true} | 200 {aceptada:false, motivo}
+//   POST { modo: "revisar", trabajo_id }     → 202 {aceptada:true} | 200 {aceptada:false, motivo}
+//     Lectura nocturna (28/12/2026): un documento que ha fallado sus 3
+//     reintentos está «revisando»; se pregunta a Claude por el motivo y se
+//     guarda el veredicto (procesar-factura/revisionFallo.ts). Siempre Claude,
+//     diga lo que diga el interruptor IA_PROVEEDOR_OCR_TRABAJO de la lectura.
 //
 //  Responde en cuanto reclama (lease de 180 s) y sigue en segundo plano con
 //  EdgeRuntime.waitUntil (mismo patrón que reservas-web: si no existe, espera).
@@ -152,6 +162,49 @@ serve(conAuditoriaDePeticion("ocr-trabajo", createClientBase, async (req) => {
     await enSegundoPlano(
       procesarConsolidacion({ supabase, openai, drive }, trabajo).finally(registro.esperar),
       `consolidar ${id}`,
+    );
+    return jsonResponse({ aceptada: true }, 202);
+  }
+
+  if (body.modo === "revisar") {
+    const id = String(body.trabajo_id ?? "");
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return jsonResponse({ ok: false, error: "trabajo_id" }, 400);
+    const { data: t, error } = await supabase.from("ocr_trabajos").select("estado").eq("id", id).maybeSingle();
+    if (error) return jsonResponse({ ok: false, error: error.message }, 500);
+    if (t?.estado !== "revisando") return jsonResponse({ aceptada: false, motivo: "no_espera_revision" });
+    await enSegundoPlano(
+      revisarTrabajoFallido({
+        supabase,
+        descargar: async (path) => {
+          const { data: blob, error: e } = await supabase.storage.from(STORAGE_BUCKET).download(path);
+          if (e || !blob) throw new Error(`descarga ${path}: ${e?.message ?? "vacía"}`);
+          return encodeBase64(new Uint8Array(await blob.arrayBuffer()));
+        },
+        preguntar: ({ sistema, mensaje, muestra }) =>
+          generarJson<{ datos: unknown; modelo?: string }>({
+            funcion: "ocr-trabajo",
+            sistema,
+            mensajes: [{
+              role: "user",
+              content: [
+                bloqueTexto(mensaje),
+                ...(muestra
+                  ? [muestra.mime === "application/pdf"
+                    ? bloquePdf({ base64: muestra.base64 })
+                    : bloqueImagen({ base64: muestra.base64, mediaType: muestra.mime })]
+                  : []),
+              ],
+            }],
+            esquema: ESQUEMA_REVISION,
+            maxTokens: 6000,
+            // Sin Claude no hay revisión: la base de datos la vuelve a pedir una vez y, si no, cierra el trabajo.
+            openai: () => Promise.reject(new Error("Claude no está disponible para revisar el fallo")),
+            desdeClaude: (r) => ({ datos: r.datos, modelo: r.modelo }),
+            registro: { disparador: `trabajo:${id}#revision`, cliente: supabase, operacion: "vision" },
+            deps: { env: (n) => (n === variableProveedor("ocr-trabajo") ? "anthropic" : envDeDeno(n)) },
+          }),
+      }, id),
+      `revisar ${id}`,
     );
     return jsonResponse({ aceptada: true }, 202);
   }
