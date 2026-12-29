@@ -35,6 +35,7 @@ const AUTENTICACION_PROPIA: Record<string, { mecanismo: string; patrones: RegExp
   "whatsapp-reservas": { mecanismo: "webhook de Meta con firma X-Hub-Signature-256 (HMAC con la clave de la app) en tiempo constante; rutas internas con x-webhook-secret, fail-closed", patrones: [/x-hub-signature-256/, /firmaMetaValida/, /x-webhook-secret/, /compararTiempoConstante/] },
   "logs-drive": { mecanismo: "x-ocr-secret en tiempo constante, fail-closed (pg_cron) o JWT de super admin", patrones: [/x-ocr-secret/, /compararTiempoConstante/, /exigirSuperAdmin/] },
   "revisar-chat-ia": { mecanismo: "x-ocr-secret en tiempo constante, fail-closed (pg_cron) o usuario con facturas:edit", patrones: [/x-ocr-secret/, /compararTiempoConstante/, /exigirPermiso\(r, "facturas", "edit"/] },
+  "revisar-avisos": { mecanismo: "x-ocr-secret en tiempo constante, fail-closed (solo pg_cron)", patrones: [/x-ocr-secret/, /compararTiempoConstante/] },
   "instagram-metricas": { mecanismo: "x-webhook-secret del cron en tiempo constante (falla cerrado) o usuario de marketing (leer con «Ver», capturar con «Editar»)", patrones: [/x-webhook-secret/, /compararTiempoConstante/, /can_read_section/, /can_edit_section/] },
 };
 

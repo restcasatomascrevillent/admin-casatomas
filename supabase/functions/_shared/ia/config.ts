@@ -74,6 +74,7 @@ const PROCESO_POR_FUNCION: Record<string, ProcesoIa> = {
   "clasificar-productos": "ocr",
   "importar-factura-historica": "ocr",
   "embeddings-nombres": "ocr",
+  "revisar-avisos": "ocr",
   "chat-facturas": "chat",
   "chat-web": "chatweb",
   "extraer-vino-foto": "vinos",
@@ -114,6 +115,8 @@ export const MODELO_POR_FUNCION: Readonly<Record<string, ModeloClaude>> = {
   "chat-facturas": MODELO_OPUS,
   // Revisa las respuestas del chat de Facturas: al menos tan capaz como el propio chat.
   "revisar-chat-ia": MODELO_OPUS,
+  // Corrige y borra documentos sin que nadie lo mire antes: el más capaz leyendo fotos.
+  "revisar-avisos": MODELO_OPUS,
   "buscar-puntuacion-parker": MODELO_OPUS,
   "extraer-vino-foto": MODELO_OPUS,
   "procesar-factura": MODELO_SONNET,

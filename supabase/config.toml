@@ -435,3 +435,9 @@ verify_jwt = false
 # Ver supabase/functions/revisar-chat-ia/manejador.ts.
 [functions.revisar-chat-ia]
 verify_jwt = false
+
+# Revisión de avisos de Facturas, cada madrugada (migración 20270109100000_avisos_revision_nocturna): Claude compara
+# con su original los documentos con avisos y corrige o borra lo que toque. Solo la llama pg_cron
+# (avisos_revision_disparar, x-ocr-secret): pg_net no lleva JWT. Ver supabase/functions/revisar-avisos/manejador.ts.
+[functions.revisar-avisos]
+verify_jwt = false

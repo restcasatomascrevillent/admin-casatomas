@@ -2,6 +2,13 @@
 
 Publicaciones en producción de admin-casatomas. Cada entrada la escribe `scripts/release.mjs` al preparar la release y recoge solo los cambios incluidos en ella. La numeración 1.x empieza en 1.0.0; las versiones 0.N anteriores están en las Releases de GitHub.
 
+## [1.71.0] - 2026-12-29
+
+Objetivo: Revisión de avisos de facturas cada madrugada
+
+### Añadido
+- Facturas: revisión de avisos cada madrugada con Claude ([f15e25f](https://github.com/restcasatomascrevillent/admin-casatomas/commit/f15e25f0e5d509f73c2d8d22834d97e2100953f4))
+
 ## [1.70.1] - 2026-12-29
 
 Objetivo: Lectura de facturas de madrugada, avisos de facturas más exactos y cuentas de cheques con la comisión real

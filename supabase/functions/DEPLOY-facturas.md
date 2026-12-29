@@ -298,3 +298,21 @@ npx supabase functions deploy ocr-trabajo      --project-ref haqmmdfdzzatdnrrcge
 ```
 
 Pruebas: `npm run test:lectura-nocturna:db` (PGlite) y `npx vitest run supabase/functions/procesar-factura/revisionFallo.test.ts`.
+
+## 10. Revisión de avisos de madrugada (29-dic-2026, migración `20270109100000_avisos_revision_nocturna.sql`)
+
+Pablo: «una tarea programada cada día de madrugada que sea revisión avisos, que tire contra la API, que revise los avisos y lo arregle todo». Por tarjeta: «Corregir y también borrar».
+
+- **Tarea**: pg_cron `avisos-revision-nocturna` (`*/3 * * * *`) → `avisos_revision_disparar()`, que solo actúa de 04:30 a 07:59 de Madrid, espera (hasta las 06:00) a que acabe la lectura de las 03:00 y hace una tanda por día. Sale en Super Admin › Tickets › Tareas programadas con el resumen de la última tanda, «Revisar ahora» y «Ver lo que hizo» (con «Deshacer» por documento).
+- **Qué entra en la tanda** (`avisos_revision_preparar`, tope `avisos_revision_config.max_documentos` = 40): documentos sin revisar con avisos que piden revisión (`facturas_aviso_pide_revision`, sin esperar los 7 días), el documento de un aviso vigente de importe inusual / proveedor nuevo / subida o bajada de precio, y el segundo de cada pareja de posibles duplicados. Lo ya mirado no se repite mientras nadie toque el documento.
+- **Función `revisar-avisos`** (`verify_jwt = false`, solo `x-ocr-secret`): descarga el original (páginas leídas → Drive → fichero pendiente), se lo enseña a Claude (Opus 5.5; `IA_MODELO_REVISAR_AVISOS` / `IA_ESFUERZO_REVISAR_AVISOS`) junto a lo guardado y guarda el veredicto con `avisos_revision_aplicar`. Usa `ANTHROPIC_API_KEY_OCR` (o `ANTHROPIC_API_KEY`), `OCR_TRABAJOS_SECRET` y los `GOOGLE_*`: los mismos secretos que `ocr-trabajo`, no hay ninguno nuevo. El gasto sale en `ia_uso` como `revisar-avisos`.
+- **Qué hace con cada veredicto** (siempre con copia en `avisos_revision_casos.respaldo`): `correcto` → revisado y avisos de importe / proveedor vistos; `corregir` → cambia cabecera y líneas solo si después no queda ningún aviso de descuadre (si queda, se deshace y queda «para ti»); `duplicado` / `no_es_documento` → borra (confianza ≥ 0,90; el duplicado solo con el mismo total que su gemelo); `incompleto`, `ilegible` o confianza < 0,80 → no toca nada.
+- **Interruptores**: `update avisos_revision_config set activa = false;` la para; `puede_borrar = false` deja los borrados para el dueño; `max_documentos` limita el gasto por noche.
+
+Despliegue (después de pegar la migración en el SQL Editor):
+
+```
+npx supabase functions deploy revisar-avisos --project-ref haqmmdfdzzatdnrrcgez
+```
+
+Pruebas: `npm run test:avisos-revision:db` (PGlite) y `npx vitest run supabase/functions/revisar-avisos`.

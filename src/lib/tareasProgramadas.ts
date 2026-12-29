@@ -7,7 +7,7 @@
  */
 import { supabase } from "@/integrations/supabase/client";
 
-export type ClaveTarea = "lectura-facturas" | "revision-ia" | "logs-drive" | "logs-diarios" | "fotos-carta-vinos";
+export type ClaveTarea = "lectura-facturas" | "revision-avisos" | "revision-ia" | "logs-drive" | "logs-diarios" | "fotos-carta-vinos";
 
 export interface TareaCatalogo {
   clave: ClaveTarea;
@@ -29,6 +29,15 @@ export const TAREAS: TareaCatalogo[] = [
     cuando: "Cada madrugada a las 3:00",
     job: "facturas-lectura-nocturna",
     enlace: { texto: "Ver en Facturas › Cargar", ruta: "/facturas?tab=cargar" },
+  },
+  {
+    clave: "revision-avisos",
+    nombre: "Revisión de avisos",
+    queHace:
+      "Claude compara con su original cada documento que tiene avisos (lectura dudosa, importe inusual, proveedor nuevo, precio que cambia, posible duplicado). Corrige lo mal leído, da por revisado lo que está bien y borra duplicados y lo que no es una factura. Guarda copia de todo lo que toca.",
+    cuando: "Cada madrugada desde las 4:30, al acabar la lectura",
+    job: "avisos-revision-nocturna",
+    enlace: { texto: "Ver los documentos en Facturas", ruta: "/facturas?tab=compras&modo=documentos" },
   },
   {
     clave: "revision-ia",
@@ -112,6 +121,23 @@ export interface EstadoTareas {
       ultimo_fin: string | null;
     } | null;
   } | null;
+  /** Revisión de avisos de madrugada (20270109100000). Sin esa migración no viene. */
+  revision_avisos?: {
+    activa: boolean;
+    tanda: {
+      dia: string;
+      terminada_en: string | null;
+      ultimo_intento: string | null;
+      error: string | null;
+      total: number;
+      correctos: number;
+      corregidos: number;
+      borrados: number;
+      para_dueno: number;
+      fallidos: number;
+      pendientes: number;
+    } | null;
+  } | null;
   logs_diarios: {
     ultimo_ok?: string | null;
     ultimo_fin?: string | null;
@@ -136,6 +162,64 @@ export async function leerFacturasAhora(): Promise<number> {
   if (error) throw new Error(error.message);
   return Number((data as { documentos?: unknown } | null)?.documentos ?? 0);
 }
+
+export type EstadoCasoRevision = "pendiente" | "correcto" | "corregido" | "borrado" | "para_dueno" | "fallo";
+
+export interface CasoRevision {
+  id: number;
+  factura_id: number;
+  motivos: string[];
+  documento: { tipo?: string | null; proveedor?: string | null; numero?: string | null; fecha?: string | null; total?: number | null };
+  estado: EstadoCasoRevision;
+  veredicto: string | null;
+  explicacion: string | null;
+  confianza: number | null;
+  revisado_en: string | null;
+  deshecho_en: string | null;
+  se_puede_deshacer: boolean;
+}
+
+/** Lanza ya la revisión de avisos (solo super admin). Devuelve cuántos documentos va a mirar. */
+export async function revisarAvisosAhora(): Promise<number> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data, error } = await (supabase as any).rpc("avisos_revision_ahora");
+  if (error) throw new Error(error.message);
+  return Number((data as { documentos?: unknown } | null)?.documentos ?? 0);
+}
+
+/** Lo que hizo la última revisión de avisos, documento a documento (solo super admin). */
+export async function leerResultadosRevision(): Promise<{ dia: string | null; casos: CasoRevision[] }> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data, error } = await (supabase as any).rpc("avisos_revision_resultados");
+  if (error) throw new Error(error.message);
+  const d = (data ?? {}) as { dia?: string | null; casos?: CasoRevision[] };
+  return { dia: d.dia ?? null, casos: Array.isArray(d.casos) ? d.casos : [] };
+}
+
+/** Deja un documento como estaba antes de la revisión (o lo recupera, si se borró). */
+export async function deshacerRevision(casoId: number): Promise<void> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { error } = await (supabase as any).rpc("avisos_revision_deshacer", { p_caso_id: casoId });
+  if (error) throw new Error(error.message);
+}
+
+export const ETIQUETA_CASO: Record<EstadoCasoRevision, string> = {
+  pendiente: "Pendiente",
+  correcto: "Estaba bien",
+  corregido: "Corregido",
+  borrado: "Borrado",
+  para_dueno: "Para ti",
+  fallo: "No se pudo revisar",
+};
+
+const MOTIVO_CASO: Record<string, string> = {
+  avisos: "avisos de lectura",
+  importe: "importe inusual",
+  proveedor: "proveedor nuevo",
+  duplicado: "posible duplicado",
+  precio: "cambio de precio",
+};
+export const motivosCaso = (motivos: string[]) => motivos.map((m) => MOTIVO_CASO[m] ?? m).join(", ");
 
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 
@@ -210,6 +294,28 @@ export function resumirTarea(t: TareaCatalogo, e: EstadoTareas | undefined): Res
     }
     detalle = partes.join(" ");
     if (!l.nocturna && semaforo === "ok") semaforo = "aviso";
+  }
+  if (t.clave === "revision-avisos" && e.revision_avisos) {
+    const v = e.revision_avisos;
+    const partes: string[] = [];
+    if (!v.activa) partes.push("Desactivada.");
+    const d = v.tanda;
+    if (!d) partes.push("Aún no ha revisado nada.");
+    else if (d.total === 0) partes.push(`Revisión del ${fechaDia(d.dia)}: no había nada que revisar.`);
+    else {
+      const hechos: string[] = [];
+      if (d.corregidos > 0) hechos.push(plural(d.corregidos, "corregido", "corregidos"));
+      if (d.correctos > 0) hechos.push(plural(d.correctos, "estaba bien", "estaban bien"));
+      if (d.borrados > 0) hechos.push(plural(d.borrados, "borrado", "borrados"));
+      if (d.para_dueno > 0) hechos.push(plural(d.para_dueno, "te lo deja a ti", "te los deja a ti"));
+      if (d.fallidos > 0) hechos.push(plural(d.fallidos, "sin poder revisarse", "sin poder revisarse"));
+      if (d.pendientes > 0) hechos.push(`${d.pendientes} todavía en cola`);
+      partes.push(`Revisión del ${fechaDia(d.dia)}: ${plural(d.total, "documento", "documentos")} (${hechos.join(", ")}).`);
+      if (d.fallidos > 0) semaforo = "error";
+      else if (semaforo === "ok" && d.para_dueno > 0) semaforo = "aviso";
+    }
+    detalle = partes.join(" ");
+    if (!v.activa && semaforo === "ok") semaforo = "aviso";
   }
   if (t.clave === "logs-diarios" && e.logs_diarios) {
     const l = e.logs_diarios;

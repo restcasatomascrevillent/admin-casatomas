@@ -96,6 +96,8 @@ export const ADMITE_INTEGRACION: ReadonlySet<string> = new Set([
   // Facturas (20270102100000): pg_cron con x-ocr-secret, o el usuario con su JWT.
   // Sin estar aquí, el envoltorio cortaba la llamada del cron con 401.
   "logs-drive", "revisar-chat-ia",
+  // Revisión de avisos de madrugada (20270109100000): solo pg_cron con x-ocr-secret.
+  "revisar-avisos",
 ]);
 
 /** La autenticación y autorización de negocio siguen en cada handler. */
