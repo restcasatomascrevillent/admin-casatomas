@@ -278,3 +278,23 @@ npx supabase functions deploy ocr-trabajo      --project-ref sfonaclosuafvlhutko
 ```
 
 Un documento que no es compra (adeudo SEPA, comisión de TPV, leasing, venta emitida por MASIDE…) ya no se guarda: «Cargar» muestra «No es una factura de compra: …».
+
+## 9. Lectura nocturna (28-dic-2026, migración `20270107100000_facturas_lectura_nocturna.sql`)
+
+Petición del dueño tras el lote de 19 facturas que frenó el panel el 28/12/2026: lo que se sube ya **no se lee al momento**. Queda «programado» y lo lee la tanda de las **03:00** (hora de Madrid), **de uno en uno**.
+
+- **Tarea**: pg_cron `facturas-lectura-nocturna` (`0 1,2 * * *` UTC = 03:00 de Madrid en verano y en invierno) → `ocr_nocturna_iniciar()`. Sale en Super Admin › Tickets › Tareas programadas con lo que espera y el resultado de la última tanda, y con el botón «Leer ahora» (`ocr_nocturna_leer_ahora()`, solo super admin).
+- **Cola**: `ocr_nocturna_avanzar()` da paso al siguiente cuando no hay ningún documento en marcha. La llaman el disparador `trg_ocr_trabajos_nocturna_siguiente` (al terminar uno) y el cron de cada minuto `reanudar-trabajos-ocr` (que además arranca la tanda entre las 03:00 y las 05:59 si el cron de las 03:00 no salió).
+- **Reintentos**: un fallo de un documento de la tanda (lectura, guardado o límite de 15 minutos) no lo deja «fallido»: vuelve a la cola hasta **3 veces**, con 1, 2 y 3 minutos de espera. Lo ya leído no se vuelve a leer.
+- **Claude**: al cuarto fallo pasa a «revisando» y se llama a `ocr-trabajo` con `{ modo: "revisar", trabajo_id }` (`procesar-factura/revisionFallo.ts`). Claude (siempre Claude, con la clave y el modelo de `ocr-trabajo`: `ANTHROPIC_API_KEY_OCR` o `ANTHROPIC_API_KEY`) recibe los errores y la primera página que falló y contesta causa, explicación, si tiene arreglo y qué hacer (`reintentar` / `releer` / `ninguna`). Con arreglo se intenta **una vez más**; si no, queda «fallido» con la explicación en `ocr_trabajos.revision_ia`, que es lo que enseña «Cargar». Si Claude no contesta dos veces, queda «fallido».
+- **Tickets**: se quitan los disparadores de tickets automáticos de documentos («Lectura fallida» y «Revisar factura…»); el panel solo enseña los tickets enviados por personas.
+- **Interruptor**: `update public.facturas_lectura_config set nocturna = false;` vuelve a leer al momento lo que se suba a partir de entonces (lo ya programado espera a su tanda o a «Leer ahora»).
+
+Orden en producción: primero el SQL (pegado en el SQL Editor; termina en «facturas_lectura_nocturna: aplicada») y después las dos funciones. En cualquier orden nada se rompe: mientras falte una de las dos partes, todo se sigue leyendo al momento.
+
+```bash
+npx supabase functions deploy procesar-factura --project-ref haqmmdfdzzatdnrrcgez
+npx supabase functions deploy ocr-trabajo      --project-ref haqmmdfdzzatdnrrcgez
+```
+
+Pruebas: `npm run test:lectura-nocturna:db` (PGlite) y `npx vitest run supabase/functions/procesar-factura/revisionFallo.test.ts`.

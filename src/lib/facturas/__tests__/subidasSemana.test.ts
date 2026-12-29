@@ -34,5 +34,7 @@ describe("subidasSemana", () => {
     expect(textoEstado("completado").texto).toBe("Leído");
     expect(textoEstado("fallido").tono).toBe("error");
     expect(textoEstado("paginas").texto).toBe("Se está leyendo");
+    expect(textoEstado("programado")).toEqual({ texto: "Se leerá de madrugada (03:00)", tono: "neutro" });
+    expect(textoEstado("revisando").tono).toBe("aviso");
   });
 });

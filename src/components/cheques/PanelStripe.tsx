@@ -23,6 +23,8 @@ const TOOLTIP = { backgroundColor: "hsl(var(--popover))", border: "1px solid hsl
 interface EstadoStripe {
   configurado: boolean; modo?: "test" | "live"; pais?: string | null; moneda_por_defecto?: string | null;
   cobros_activos?: boolean; payouts_activos?: boolean; detalles_completos?: boolean; nombre_negocio?: string | null; error?: string;
+  /** Comisiones reales que faltaban y la función acaba de guardar al consultar. */
+  comisiones_recuperadas?: number;
 }
 interface Metricas {
   pagos: number; bruto_eur: number; comision_eur: number; neto_eur: number; comision_incompleta: boolean;
@@ -131,6 +133,7 @@ export function PanelStripe() {
   const [cargandoEstado, setCargandoEstado] = useState(true);
   const [errorEstado, setErrorEstado] = useState("");
   const [recarga, setRecarga] = useState(0);
+  const [versionMetricas, setVersionMetricas] = useState(0);
   const [verPasos, setVerPasos] = useState(false);
   const [informeAbierto, setInformeAbierto] = useState(false);
 
@@ -158,7 +161,11 @@ export function PanelStripe() {
       try {
         const { data, error } = await supabase.functions.invoke("stripe-estado-cuenta");
         if (error) throw new Error(await mensajeDeError(error));
-        if (activo) setEstado(data as EstadoStripe);
+        if (activo) {
+          setEstado(data as EstadoStripe);
+          // La función acaba de guardar comisiones reales que faltaban: las métricas se vuelven a pedir.
+          if (Number((data as EstadoStripe | null)?.comisiones_recuperadas) > 0) setVersionMetricas((v) => v + 1);
+        }
       } catch (e) {
         if (activo) setErrorEstado(e instanceof Error ? e.message : "No se pudo consultar Stripe.");
       } finally { if (activo) setCargandoEstado(false); }
@@ -189,7 +196,7 @@ export function PanelStripe() {
       } finally { if (activo) setCargandoMetricas(false); }
     })();
     return () => { activo = false; };
-  }, [desde, hasta, fechasInvalidas]);
+  }, [desde, hasta, fechasInvalidas, versionMetricas]);
 
   const datosPorHora = useMemo(() => Array.from({ length: 24 }, (_, hora) => ({
     hora: `${hora}h`, pagos: metricas?.por_hora.find((h) => h.hora === hora)?.pagos || 0,

@@ -1,12 +1,14 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { Link } from "react-router-dom";
-import { AlertTriangle, ArrowRight, CalendarClock, CheckCircle2, CircleDashed, PauseCircle, RefreshCw, XCircle } from "lucide-react";
+import { AlertTriangle, ArrowRight, CalendarClock, CheckCircle2, CircleDashed, PauseCircle, Play, RefreshCw, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EstadoErrorCarga } from "@/components/EstadoErrorCarga";
 import {
   TAREAS,
   esSinMigracionTareas,
   leerEstadoTareas,
+  leerFacturasAhora,
   resumirTarea,
   type Semaforo,
 } from "@/lib/tareasProgramadas";
@@ -28,6 +30,17 @@ const ESTILO: Record<Semaforo, { clase: string; icono: typeof CheckCircle2 }> = 
 export function TareasProgramadas() {
   const estado = useQuery({ queryKey: ["tareas-programadas"], queryFn: leerEstadoTareas, refetchInterval: 60_000 });
   const sinMigracion = !!estado.error && esSinMigracionTareas(estado.error);
+  const queryClient = useQueryClient();
+  // Lectura de facturas: lanzar ya lo que espera a las 3:00 (p. ej. una factura que corre prisa).
+  const esperando = estado.data?.lectura_facturas?.esperando ?? 0;
+  const leerAhora = useMutation({
+    mutationFn: leerFacturasAhora,
+    onSuccess: (n) => {
+      toast.success(n === 1 ? "Leyendo 1 documento" : `Leyendo ${n} documentos`, { description: "Van de uno en uno; puedes seguir trabajando." });
+      void queryClient.invalidateQueries({ queryKey: ["tareas-programadas"] });
+    },
+    onError: (e) => toast.error("No se ha podido lanzar la lectura", { description: e instanceof Error ? e.message : undefined }),
+  });
 
   return (
     <section className="flex flex-col gap-3" data-testid="tareas-programadas">
@@ -65,6 +78,17 @@ export function TareasProgramadas() {
                 <CalendarClock className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" /> {t.cuando}
               </p>
               {r.detalle && <p className="text-sm">{r.detalle}</p>}
+              {t.clave === "lectura-facturas" && esperando > 0 && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-10 gap-2 self-start"
+                  onClick={() => leerAhora.mutate()}
+                  disabled={leerAhora.isPending}
+                >
+                  <Play className="h-4 w-4" aria-hidden="true" /> Leer ahora sin esperar a las 3:00
+                </Button>
+              )}
               {t.enlace && (
                 <Link to={t.enlace.ruta} className="mt-auto inline-flex min-h-[44px] items-center gap-1 text-sm font-medium text-primary hover:underline sm:min-h-0">
                   {t.enlace.texto} <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
