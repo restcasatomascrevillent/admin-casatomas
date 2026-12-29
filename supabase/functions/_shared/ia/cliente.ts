@@ -341,6 +341,8 @@ export const LIMITES_POR_FUNCION: Readonly<Record<string, LimitesClaude>> = {
   "importar-factura-historica": { timeoutMs: 110_000, maxReintentos: 0, plazoMs: 130_000 },
   "buscar-puntuacion-parker": { timeoutMs: 90_000, maxReintentos: 0, plazoMs: 130_000 },
   "extraer-vino-foto": { timeoutMs: 45_000, maxReintentos: 0, plazoMs: 45_000 },
+  // Revisión de avisos de madrugada: un intento por documento; si no llega, el caso vuelve a la cola.
+  "revisar-avisos": { timeoutMs: 95_000, maxReintentos: 0, plazoMs: 100_000 },
 };
 
 /** Topes de la función: LIMITES_POR_FUNCION o, si no está, 60 s (Haiku) / 120 s y 2 reintentos. */
