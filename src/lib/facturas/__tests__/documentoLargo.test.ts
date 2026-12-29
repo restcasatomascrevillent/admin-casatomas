@@ -62,6 +62,12 @@ describe("esperarTrabajo", () => {
     expect(t.estado).toBe("completado");
     expect(vistos).toEqual(["pagina1", "paginas", "consolidando", "completado"]);
   });
+  it("lectura nocturna: «programado» corta la espera (se leerá de madrugada), sin ser un estado terminal", async () => {
+    estados.push("programado", "completado");
+    const t = await esperarTrabajo("t1", undefined, { dormir: async () => {} });
+    expect(t.estado).toBe("programado");
+    expect(esTerminal("programado")).toBe(false);
+  });
   it("UI-1: pasado el tiempo normal NO falla: avisa «lento» y sigue mirando EL MISMO trabajo, más despacio", async () => {
     estados.push("paginas", "paginas", "paginas", "completado");
     const esperas: number[] = [];

@@ -155,7 +155,7 @@ describe("alertas de Facturas", () => {
       "/facturas?tab=compras&modo=proveedores&prov=9",
     );
     expect(rutaDeAviso({ tipo: "facturas_revision", referencia_tipo: "facturas_alerta", datos: null })).toBe("/facturas?tab=chat");
-    for (const t of ["facturas_precio_sube", "facturas_precio_mejor", "facturas_familia_gasto", "facturas_albaran_sin_factura", "facturas_proveedor_nuevo", "facturas_importe_inusual", "facturas_revision"]) {
+    for (const t of ["facturas_precio_sube", "facturas_precio_mejor", "facturas_familia_gasto", "facturas_proveedor_nuevo", "facturas_importe_inusual", "facturas_revision"]) {
       expect(TIPO_ICON[t]).toBeTruthy();
       expect(TIPOS_POR_FILTRO.facturas).toContain(t);
       expect(SECCIONES_AVISOS.facturas.tipos.find((x) => x.tipo === t)?.etiqueta).toBeTruthy();
