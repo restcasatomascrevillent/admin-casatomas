@@ -536,6 +536,7 @@ export function diasDelMes(mes: Date, eventos: EventoControl[], hoy: Date = new 
 /** Tareas que aún no están en el catálogo de Logs (sencillo.ts): [qué hace, cada cuánto, zona]. */
 const TAREAS_EXTRA: Record<string, [string, string, string]> = {
   "chat-ia-revision-diaria": ["revisa las respuestas que dio el chat IA de Facturas el día anterior", "cada mañana desde las 7:00", "Facturas"],
+  "avisos-revision-nocturna": ["compara con su original los documentos que tienen avisos y corrige lo que esté mal leído", "cada madrugada desde las 4:30", "Facturas"],
   "logs-drive-semanal": ["guarda en Drive los logs y la auditoría de la semana anterior", "cada lunes a las 0:05", "Auditoría"],
   "cron-historial-limpieza": ["borra el historial de tareas programadas de hace más de 7 días", "cada hora", "Mantenimiento"],
   "tareas-programadas-resumen": ["guarda el resumen diario de las tareas programadas que se ve aquí", "cada hora", "Auditoría"],
